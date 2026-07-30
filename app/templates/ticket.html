@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% set tab='billing' %}
+{% block body %}
+{% include "_tabs.html" %}
+<div class="crumb"><a href="/project/{{p.id}}/billing">← T&amp;M Billing</a></div>
+<h1>Ticket {{t.ticket_number}} — {{t.title}}</h1>
+<p class="sub">{{t.period_start or '—'}} → {{t.period_end or '—'}} ·
+  <span class="pill {{'active' if t.status in ('Approved','Invoiced') else 'draft'}}">{{t.status}}</span>
+  {% if t.revision %}· <span class="pill gray">Revision {{t.revision}}</span>{% endif %}
+  {% if t.signed_by %}· signed: {{t.signed_by}}{% endif %}</p>
+{% if t.description %}<p>{{t.description}}</p>{% endif %}
+{% if t.revision_note %}<p class="small warnbox">Rev {{t.revision}} note: {{t.revision_note}}</p>{% endif %}
+
+<div class="mt">
+  <a class="btn" href="/project/{{p.id}}/lem?ticket_id={{t.id}}" target="_blank">Open LEM</a>
+  <a class="btn warn" href="/project/{{p.id}}/ticket/{{t.id}}/package.pdf">⬇ LEM + invoice backup (PDF)</a>
+  <a class="btn ghost" href="/project/{{p.id}}/ticket/{{t.id}}/package.zip">⬇ ZIP package</a>
+  <form class="inline" method="post" action="/project/{{p.id}}/ticket/{{t.id}}/save_to_folder">
+    <button class="btn">💾 Save package to project folder</button></form>
+</div>
+<p class="small muted mt">Project folder:
+  {% if p.folder_path %}<code>{{p.folder_path}}</code> → saves to <code>…\1 Contract and Progressing\T&amp;M LEMs\{{t.ticket_number}}\</code>
+  {% else %}<span class="tag">auto-match by project number on save</span>{% endif %}
+  <details style="display:inline-block;margin-left:8px"><summary class="small">set path manually</summary>
+    <form method="post" action="/project/{{p.id}}/folder" class="mt">
+      <input type="hidden" name="next" value="/project/{{p.id}}/ticket/{{t.id}}">
+      <input name="folder_path" value="{{p.folder_path}}" placeholder="C:\Users\...\Mechanical - Documents\1.1 Active Projects\Hillside DC TI - 261036" style="width:70%">
+      <button class="btn sm">Save path</button>
+    </form>
+  </details>
+</p>
+
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Cost</span><span class="v">{{summary.total_cost|money}}</span></div>
+  <div class="card kpi"><span class="l">Markup</span><span class="v">{{summary.total_markup|money}}</span></div>
+  <div class="card kpi"><span class="l">Billed</span><span class="v">{{summary.total_billed|money}}</span></div>
+  <div class="card kpi"><span class="l">Entries</span><span class="v">{{rows|length}}</span></div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Billing by SOV</h3>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>SOV</th><th>Description</th><th class="n">Cost</th><th class="n">Billed</th></tr></thead>
+      <tbody>{% for s in roll.sov %}{% if s.billed %}<tr><td>{{s.sov_number}}</td><td class="small">{{s.description}}</td>
+        <td class="n">{{s.cost|money}}</td><td class="n">{{s.billed|money}}</td></tr>{% endif %}{% endfor %}</tbody>
+      <tfoot><tr><td colspan="2">Total</td><td class="n">{{roll.total_cost|money}}</td><td class="n">{{roll.total_billed|money}}</td></tr></tfoot>
+    </table></div>
+  </div>
+  <div class="card">
+    <h3>Status &amp; sign-off</h3>
+    <form method="post" action="/project/{{p.id}}/ticket/{{t.id}}/status">
+      <label>Status</label>
+      <select name="status">{% for s in ['Draft','Submitted','Approved','Invoiced'] %}<option {{'selected' if t.status==s}}>{{s}}</option>{% endfor %}</select>
+      <label>Signed / approved by (GC rep)</label><input name="signed_by" value="{{t.signed_by}}">
+      <div class="mt"><button class="btn">Update</button>
+        <a class="btn ghost" href="/project/{{p.id}}/lem?ticket_id={{t.id}}" target="_blank">LEM sign-off sheet</a>
+        <a class="btn ghost" href="/project/{{p.id}}/billing/export.csv?ticket_id={{t.id}}">Export CSV</a></div>
+    </form>
+    <p class="warnbox mt">This is a draft billing package. Amounts, markup, and signatures require PM and accounting review before it goes to the GC.</p>
+    <hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
+    <h3>Create a correction (revision)</h3>
+    <p class="small muted">Use when hours were missed or on the wrong phase. Fix or add the entries on the Cost Entries tab, then create a revision to re-issue the LEM.</p>
+    <form method="post" action="/project/{{p.id}}/ticket/{{t.id}}/revise">
+      <label>What changed</label><input name="revision_note" placeholder="e.g. Added 3 missed hrs for J. Smith; moved 21100 to 22450">
+      <div class="mt"><button class="btn warn">Create revision {{t.revision + 1}}</button></div>
+    </form>
+  </div>
+</div>
+
+<h2>Invoice / backup documents</h2>
+<p class="sub">Attach supplier invoice PDFs (or scans) here — they're included in the "LEM + invoice backup" package for the client.</p>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>File</th><th>Kind</th><th>Vendor</th><th>Reference</th><th class="n">Size</th><th></th></tr></thead>
+  <tbody>{% for a in attachments %}
+    <tr><td><a href="/project/{{p.id}}/attachment/{{a.id}}" target="_blank">{{a.filename}}</a></td>
+      <td>{{a.kind}}</td><td class="small">{{a.vendor}}</td><td class="small">{{a.reference}}</td>
+      <td class="n">{{ (a.size/1024)|round(0)|int }} KB</td>
+      <td><form class="inline" method="post" action="/project/{{p.id}}/attachment/{{a.id}}/delete" onsubmit="return confirm('Remove {{a.filename}}?')"><button class="btn sm danger">✕</button></form></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No backup attached yet.</td></tr>{% endfor %}</tbody>
+</table></div>
+<div class="card mt" style="max-width:720px">
+  <h3>Attach backup files</h3>
+  <form method="post" action="/project/{{p.id}}/attachments/upload" enctype="multipart/form-data">
+    <input type="hidden" name="ticket_id" value="{{t.id}}">
+    <div class="row">
+      <div><label>Kind</label><select name="kind"><option value="invoice">Invoice</option><option value="slip">Packing slip</option><option value="photo">Photo</option><option value="other">Other</option></select></div>
+      <div><label>Vendor</label><input name="vendor"></div>
+      <div><label>Reference (PO / invoice #)</label><input name="reference"></div>
+    </div>
+    <label>Files (PDF, images — multiple allowed)</label>
+    <input type="file" name="files" accept=".pdf,.png,.jpg,.jpeg" multiple required>
+    <div class="mt"><button class="btn">Upload backup</button></div>
+  </form>
+</div>
+
+<h2>Included daily logs</h2>
+{% for l in logs %}<details><summary>{{l.log_date}} · {{l.manpower}} crew · {{l.weather}}</summary><p class="small">{{l.notes}}</p></details>
+{% else %}<p class="muted">No daily logs in this period.</p>{% endfor %}
+
+<h2>Cost detail</h2>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Date</th><th>Cat</th><th>Phase</th><th>Resource / item</th><th class="n">Qty</th><th class="n">Cost</th><th class="n">Billed</th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td class="small">{{r.e.work_date or '—'}}</td><td><span class="tag">{{r.e.category}}</span></td>
+    <td>{{r.e.phase_code}}</td><td class="small">{{r.e.resource}} {% if r.e.description %}<span class="muted">· {{r.e.description}}</span>{% endif %}</td>
+    <td class="n">{{r.e.quantity|num}} {{r.e.unit}}</td><td class="n">{{r.e.cost_amount|money}}</td><td class="n">{{r.billed|money}}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

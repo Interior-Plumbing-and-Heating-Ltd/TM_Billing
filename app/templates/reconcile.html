@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% set tab='reconcile' %}
+{% block body %}
+{% include "_tabs.html" %}
+{% set t = rec.totals %}
+<h1>Labour reconciliation — LEM (estimated) vs accounting (actual)</h1>
+<p class="sub">Procore hours give the <b>estimated</b> labour cost on the LEM right away; Spectrum posts the
+  <b>actual</b> payroll cost later. Import your Spectrum labour export (source <code>spectrum_labour</code>)
+  on the <a href="/project/{{p.id}}/import">Import</a> tab and it reconciles here — actuals replace the
+  estimate in job cost automatically.</p>
+
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Estimated (Procore)</span><span class="v">{{t.est_cost|money}}</span></div>
+  <div class="card kpi"><span class="l">Actual (Spectrum)</span><span class="v">{{t.act_cost|money}}</span></div>
+  <div class="card kpi"><span class="l">Variance (act − est)</span><span class="v {{'neg' if t.variance>0 else 'pos'}}">{{t.variance|money}}</span></div>
+  <div class="card kpi"><span class="l">Still estimated (pending)</span><span class="v">{{t.pending_est|money}}</span></div>
+</div>
+{% if t.pending_est %}
+<div class="warnbox mt">⚠ {{t.pending_est|money}} of labour is still on estimated cost — no Spectrum actuals imported for those phases yet. Job-cost margin will firm up once they land.</div>
+{% endif %}
+
+<h2>By phase code</h2>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Phase</th><th class="n">Est. hrs</th><th class="n">Est. cost</th>
+    <th class="n">Actual hrs</th><th class="n">Actual cost</th><th class="n">Variance</th><th style="width:70px">Var %</th><th>Status</th></tr></thead>
+  <tbody>{% for r in rec.rows %}
+    <tr>
+      <td><strong>{{r.phase}}</strong></td>
+      <td class="n">{{r.est_hours|num}}</td><td class="n">{{r.est_cost|money}}</td>
+      <td class="n">{% if r.status=='reconciled' %}{{r.act_hours|num}}{% else %}—{% endif %}</td>
+      <td class="n">{% if r.status=='reconciled' %}{{r.act_cost|money}}{% else %}—{% endif %}</td>
+      <td class="n {{'neg' if r.variance>0 else ('pos' if r.variance<0 else '')}}">{% if r.status=='reconciled' %}{{r.variance|money}}{% else %}—{% endif %}</td>
+      <td class="n">{% if r.status=='reconciled' %}{{r.variance_pct}}%{% else %}—{% endif %}</td>
+      <td>{% if r.status=='reconciled' %}<span class="pill active">reconciled</span>{% else %}<span class="pill draft">pending actuals</span>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="8" class="muted">No labour yet.</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td>Total</td><td class="n">{{t.est_hours|num}}</td><td class="n">{{t.est_cost|money}}</td>
+    <td class="n">{{t.act_hours|num}}</td><td class="n">{{t.act_cost|money}}</td>
+    <td class="n {{'neg' if t.variance>0 else 'pos'}}">{{t.variance|money}}</td><td colspan="2"></td></tr></tfoot>
+</table></div>
+<p class="small muted mt">A positive variance means actual payroll cost came in <b>over</b> the estimate (margin down); negative = under.
+  Once actuals import for a phase/period, the matching estimated cost is superseded in the Master Summary &amp; Budget (its hours still bill normally).</p>
+{% endblock %}

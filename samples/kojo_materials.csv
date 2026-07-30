@@ -1,0 +1,8 @@
+Order Date,Cost Code,Item,Qty,UOM,Unit Price,Extended,Vendor,PO
+2026-07-05,M-100,"4in PVC DWV Pipe 10ft",40,EA,28.50,1140.00,Emco Corporation,PO-1001
+2026-07-05,M-100,"4in PVC Long Sweep 90",25,EA,14.20,355.00,Emco Corporation,PO-1001
+2026-07-06,M-200,"2in Type L Copper 20ft",30,EA,96.00,2880.00,Bartle & Gibson,PO-1002
+2026-07-06,M-200,"2in Copper 90 Elbow",60,EA,7.80,468.00,Bartle & Gibson,PO-1002
+2026-07-07,M-100,"3in No-Hub Coupling",50,EA,9.40,470.00,Emco Corporation,PO-1003
+2026-07-08,M-200,"Galvanized Duct 24x12",120,FT,18.75,2250.00,IPH Prefab,PO-1004
+2026-07-09,M-100,"Closet Flange 4in",15,EA,12.30,184.50,Emco Corporation,PO-1005

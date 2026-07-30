@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}LEM {{p.number}} {{start}}{% if end and end!=start %} to {{end}}{% endif %}{% if t %} {{t.ticket_number}}{% endif %}{% endblock %}
+{% block body %}
+<div class="noprint">
+  <div class="crumb"><a href="/project/{{p.id}}/billing">← T&amp;M Billing</a></div>
+  <a class="btn" style="font-size:15px" href="/project/{{p.id}}/lem.pdf?start={{start}}&end={{end}}&ticket_id={{ticket_id}}">⬇ Download PDF (one click)</a>
+  {% if t %}
+    <a class="btn warn" href="/project/{{p.id}}/ticket/{{t.id}}/package.pdf">⬇ Download PDF + invoice backup</a>
+    <a class="btn ghost" href="/project/{{p.id}}/ticket/{{t.id}}/package.zip">⬇ ZIP (LEM + files)</a>
+  {% endif %}
+  <button class="btn ghost" onclick="window.print()">🖨 Print</button>
+  {% if attachments %}<p class="small mt">Backup included in package: {% for a in attachments %}<span class="tag">{{a.filename}}</span> {% endfor %}</p>{% endif %}
+  <p class="small muted mt">Draft — a person reviews and sends it; the app never emails clients automatically. Attach invoice backup on the ticket page.</p>
+</div>
+
+<div class="lem">
+  <div class="lem-head">
+    <div>
+      <div class="lem-co">Interior Plumbing &amp; Heating Ltd.</div>
+      <div class="small muted">782 Laval Crescent, Kamloops BC V2C 5P3 · 250-372-3441 · www.iphltd.com</div>
+    </div>
+    <div class="lem-title">
+      <h1>Labour, Equipment &amp; Material<br>T&amp;M Daily/Weekly Accrual</h1>
+      <div class="pill draft">DRAFT — for sign-off</div>
+      {% if t and t.revision %}<div class="pill gray">Revision {{t.revision}}</div>{% endif %}
+    </div>
+  </div>
+
+  <table class="lem-meta">
+    <tr><td><b>Project</b></td><td>{{p.number}} — {{p.name}}</td>
+        <td><b>Client / GC</b></td><td>{{p.client or p.gc or '—'}}</td></tr>
+    <tr><td><b>Period</b></td><td>{{start or '—'}} → {{end or '—'}}</td>
+        <td><b>T&amp;M Ticket</b></td><td>{{t.ticket_number if t else '—'}} {{t.title if t else ''}}</td></tr>
+    <tr><td><b>Rate set</b></td><td>{{lem.rate_set.name if lem.rate_set else '—'}}</td>
+        <td><b>Prepared by</b></td><td>IPH</td></tr>
+  </table>
+  {% if t and t.description %}<p class="small"><b>Scope:</b> {{t.description}}</p>{% endif %}
+
+  {% if lem.sections['L'] %}
+  <h2>Labour</h2>
+  <table class="lem-tbl">
+    <thead><tr><th>Date</th><th>Worker</th><th>Classification</th><th>Type</th><th class="n">Hours</th><th class="n">Rate /hr</th><th class="n">Amount</th></tr></thead>
+    <tbody>{% for x in lem.sections['L'] %}{% set e=x.e %}
+      <tr><td>{{e.work_date or '—'}}</td><td>{{e.resource}}</td><td>{{e.class_name or '—'}}</td>
+        <td>{{ rate_types.get(e.rate_type, e.rate_type) }}</td><td class="n">{{e.quantity|num}}</td>
+        <td class="n">{% if x.rate %}{{x.rate|money}}{% else %}<span class="neg">—</span>{% endif %}</td>
+        <td class="n">{{x.billed|money}}</td></tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><td colspan="6">Labour subtotal</td><td class="n">{{lem.totals['L']|money}}</td></tr></tfoot>
+  </table>
+  {% endif %}
+
+  {% if lem.sections['E'] %}
+  <h2>Equipment</h2>
+  <table class="lem-tbl">
+    <thead><tr><th>Date</th><th>Equipment</th><th class="n">Qty</th><th>Unit</th><th class="n">Amount</th></tr></thead>
+    <tbody>{% for x in lem.sections['E'] %}{% set e=x.e %}
+      <tr><td>{{e.work_date or '—'}}</td><td>{{e.resource or e.class_name}}</td>
+        <td class="n">{{e.quantity|num}}</td><td>{{e.unit or 'hr'}}</td><td class="n">{{x.billed|money}}</td></tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><td colspan="4">Equipment subtotal</td><td class="n">{{lem.totals['E']|money}}</td></tr></tfoot>
+  </table>
+  {% endif %}
+
+  {% if lem.sections['M'] %}
+  <h2>Material</h2>
+  <table class="lem-tbl">
+    <thead><tr><th>Date</th><th>Description</th><th class="n">Qty</th><th>Vendor / PO</th><th class="n">Amount</th></tr></thead>
+    <tbody>{% for x in lem.sections['M'] %}{% set e=x.e %}
+      <tr><td>{{e.work_date or '—'}}</td><td>{{e.description or e.resource}}</td>
+        <td class="n">{{e.quantity|num}} {{e.unit}}</td><td class="small">{{e.vendor}} {{e.reference}}</td><td class="n">{{x.billed|money}}</td></tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><td colspan="4">Material subtotal</td><td class="n">{{lem.totals['M']|money}}</td></tr></tfoot>
+  </table>
+  {% endif %}
+
+  {% for code in ['S','O'] %}{% if lem.sections[code] %}
+  <h2>{{lem.labels[code]}}</h2>
+  <table class="lem-tbl">
+    <thead><tr><th>Date</th><th>Description</th><th>Vendor / Ref</th><th class="n">Amount</th></tr></thead>
+    <tbody>{% for x in lem.sections[code] %}{% set e=x.e %}
+      <tr><td>{{e.work_date or '—'}}</td><td>{{e.description or e.resource}}</td>
+        <td class="small">{{e.vendor}} {{e.reference}}</td><td class="n">{{x.billed|money}}</td></tr>
+    {% endfor %}</tbody>
+    <tfoot><tr><td colspan="3">{{lem.labels[code]}} subtotal</td><td class="n">{{lem.totals[code]|money}}</td></tr></tfoot>
+  </table>
+  {% endif %}{% endfor %}
+
+  {% if lem.loa_travel and lem.loa_travel.amount %}
+  <h2>Travel &amp; LOA</h2>
+  <table class="lem-tbl">
+    <thead><tr><th>Item</th><th class="n">Worker-days</th><th class="n">Rate / day</th><th class="n">Amount</th></tr></thead>
+    <tbody><tr><td>Living-out allowance &amp; travel</td><td class="n">{{lem.loa_travel.worker_days}}</td>
+      <td class="n">{{lem.loa_travel.per_day|money}}</td><td class="n">{{lem.loa_travel.amount|money}}</td></tr></tbody>
+  </table>
+  {% endif %}
+
+  <table class="lem-total">
+    <tr><td>Total this accrual (excl. GST)</td><td class="n">{{lem.grand|money}}</td></tr>
+  </table>
+
+  {% if logs %}
+  <h2>Work performed (daily logs)</h2>
+  {% set labels = {'manpower':'Crew','note':'Note','delay':'Delay','delivery':'Delivery'} %}
+  {% for l in logs %}
+    <p class="small"><b>{{l.log_date or '—'}}</b> · <b>{{ labels.get(l.kind, l.kind|capitalize) }}</b>{% if l.kind=='manpower' and l.manpower %} — {{l.manpower}} crew{% endif %}{% if l.notes %} — {{l.notes}}{% endif %}{% if l.author %} <span class="muted">({{l.author}})</span>{% endif %}</p>
+  {% endfor %}
+  {% endif %}
+
+  <div class="lem-sign">
+    <div><div class="sig-line"></div>IPH Representative — Name / Signature / Date</div>
+    <div><div class="sig-line"></div>Client Representative — Name / Signature / Date</div>
+  </div>
+  <p class="small muted">Client sign-off acknowledges the labour, equipment and material recorded above for this period.
+    Rates per the applicable T&amp;M rate schedule. Amounts in CAD, exclude GST. Subject to final review.</p>
+</div>
+
+<style>
+.lem{background:#fff;max-width:960px;margin:0 auto;padding:8px 4px}
+.lem-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid var(--iph);padding-bottom:10px;margin-bottom:12px}
+.lem-co{font-size:18px;font-weight:800;color:var(--iph)}
+.lem-title{text-align:right}.lem-title h1{font-size:16px;margin:0 0 4px;color:var(--iph-dark);border:0}
+.lem-meta{width:100%;font-size:13px;margin-bottom:10px}
+.lem-meta td{border:1px solid var(--line);padding:5px 8px}
+.lem-tbl{width:100%;font-size:12px;margin-bottom:6px}
+.lem-tbl th{background:#f2f6fb}
+.lem-tbl tfoot td{font-weight:700;background:#f2f6fb}
+.lem-total{width:100%;margin:10px 0}
+.lem-total td{border-top:2px solid var(--iph);padding:8px;font-size:15px;font-weight:800}
+.lem-total td.n{text-align:right;color:var(--iph-dark)}
+.lem-sign{display:flex;gap:40px;margin-top:34px}
+.lem-sign>div{flex:1;font-size:12px;color:var(--muted)}
+.sig-line{border-bottom:1px solid #333;height:34px;margin-bottom:4px}
+@media print{
+  header.top,.noprint,.tabs,.crumb{display:none !important}
+  body{background:#fff}.wrap{margin:0;max-width:none}
+  .lem{padding:0}
+}
+</style>
+{% endblock %}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}IPH T&M Billing{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css?v=4">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img class="brandlogo" src="/static/iph_mechanical_reverse.png" alt="IPH Mechanical" height="32" style="height:32px;width:auto;display:block"><span class="brandsub">T&amp;M Billing</span></a>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/procore">Connect Procore</a>
+    <select class="projnav" onchange="if(this.value)location.href=this.value">
+      <option value="">Go to project…</option>
+      {% for np in nav_projects() %}
+        <option value="/project/{{np.id}}" {{'selected' if (p is defined and p and p.id==np.id)}}>{{np.number}} — {{np.name}}</option>
+      {% endfor %}
+    </select>
+    {% if p is defined and p %}<a href="/project/{{p.id}}">{{p.number}}</a>{% endif %}
+  </nav>
+</header>
+<div class="wrap">
+  {% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+  {% block body %}{% endblock %}
+</div>
+{% if p is defined and p %}
+{% endif %}
+</body>
+</html>

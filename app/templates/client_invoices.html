@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% set tab='clientinv' %}
+{% block body %}
+{% include "_tabs.html" %}
+<h1>Client Invoices</h1>
+<p class="sub">Month-end billing OUT to the client — an Application for Payment against the SOV, with builders-lien holdback and GST. Each invoice is a frozen snapshot with an auto number. <strong>DRAFT until reviewed</strong>; amounts pending PM/accounting review before sending.</p>
+
+<div class="grid g3">
+  <div class="card kpi"><span class="l">Invoices</span><span class="v">{{ar.count}}</span></div>
+  <div class="card kpi"><span class="l">Issued + paid</span><span class="v">{{ar.issued|money}}</span></div>
+  <div class="card kpi"><span class="l">Outstanding (issued, unpaid)</span><span class="v">{{ar.outstanding|money}}</span></div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Generate month-end invoice</h3>
+    <p class="small muted">Set the period and rates, click <b>Preview</b> to see the exact total, then <b>Generate</b>.</p>
+    <form method="get" action="/project/{{p.id}}/clientinvoices" class="row" style="align-items:flex-end">
+      <div><label>Period from</label><input type="date" name="start" value="{{start}}"></div>
+      <div><label>Period to</label><input type="date" name="end" value="{{end}}"></div>
+      <div><label>T&amp;M ticket (optional)</label>
+        <select name="ticket_id"><option value="">— all entries —</option>
+          {% for t in tickets %}<option value="{{t.id}}" {{'selected' if ticket_id==(t.id|string)}}>{{t.ticket_number}} — {{t.title}}</option>{% endfor %}
+        </select></div>
+      <div style="max-width:100px"><label>Holdback %</label><input type="number" step="0.1" min="0" max="100" name="holdback" value="{{eff_hb}}"></div>
+      <div style="max-width:100px"><label>GST %</label><input type="number" step="0.1" min="0" name="gst" value="{{eff_gst}}"></div>
+      <div style="max-width:120px"><button class="btn ghost">Preview</button></div>
+    </form>
+
+    <div class="tbl-wrap mt"><table>
+      <tbody>
+        <tr><td>Work completed this period</td><td class="n"><strong>{{ptot.subtotal|money}}</strong></td></tr>
+        <tr><td class="muted">Less holdback ({{eff_hb|round(1)}}%)</td><td class="n muted">({{ptot.holdback|money}})</td></tr>
+        <tr><td>Subtotal</td><td class="n">{{ptot.net|money}}</td></tr>
+        <tr><td class="muted">GST ({{eff_gst|round(1)}}%)</td><td class="n muted">{{ptot.gst|money}}</td></tr>
+        <tr><td><strong>Total due</strong></td><td class="n"><strong>{{ptot.total_due|money}}</strong></td></tr>
+      </tbody>
+    </table></div>
+    {% if preview.unmapped and preview.unmapped.billed %}
+      <p class="warnbox mt">{{preview.unmapped.billed|money}} billed this period is on phases not mapped to an SOV line ({{preview.unmapped.phases|join(', ')}}) — it will <b>not</b> be on the invoice. Map those phases on the SOV / Phase Map tab if they should be billed.</p>
+    {% endif %}
+
+    <form method="post" action="/project/{{p.id}}/clientinvoices/generate" class="mt"
+          onsubmit="return confirm('Generate invoice for {{ptot.total_due|money}} total due (holdback {{eff_hb|round(1)}}%, GST {{eff_gst|round(1)}}%)?');">
+      <input type="hidden" name="start" value="{{start}}"><input type="hidden" name="end" value="{{end}}">
+      <input type="hidden" name="ticket_id" value="{{ticket_id}}">
+      <input type="hidden" name="holdback_pct" value="{{eff_hb}}"><input type="hidden" name="gst_pct" value="{{eff_gst}}">
+      <div class="row"><div style="max-width:180px"><label>Invoice date</label><input type="date" name="invoice_date"></div></div>
+      <label>Bill to (leave blank to use the project default)</label>
+      <textarea name="bill_to" rows="2" placeholder="{{p.bill_to or p.client or p.gc}}"></textarea>
+      <label>Notes (optional, prints on the invoice)</label>
+      <textarea name="notes" rows="2"></textarea>
+      <label class="mt" style="display:flex;gap:8px;align-items:center">
+        <input type="checkbox" name="post_to_sov" value="1" checked style="width:auto">
+        Advance SOV billed-to-date by this period (so next month's “previously billed” is correct)</label>
+      <div class="mt"><button class="btn">Generate invoice — {{ptot.total_due|money}}</button></div>
+      <p class="small muted">To change holdback/GST, edit them above and click Preview first. Overlapping an existing invoice's period is blocked; voiding or deleting a posted invoice gives the SOV progress back.</p>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Billing defaults</h3>
+    <p class="small muted">Saved on this project and used to pre-fill every new invoice. Verify holdback &amp; GST against the contract — BC Builders Lien Act holdback is typically 10%; GST 5%.</p>
+    <form method="post" action="/project/{{p.id}}/invoice_settings">
+      <label>Bill to (client billing name &amp; address)</label>
+      <textarea name="bill_to" rows="5">{{p.bill_to}}</textarea>
+      <div class="row mt">
+        <div style="max-width:130px"><label>Holdback %</label><input type="number" step="0.1" name="holdback_pct" value="{{p.holdback_pct}}"></div>
+        <div style="max-width:130px"><label>GST %</label><input type="number" step="0.1" name="gst_pct" value="{{p.gst_pct}}"></div>
+      </div>
+      <div class="mt"><button class="btn ghost">Save defaults</button></div>
+    </form>
+    <p class="small muted mt">Client / GC on file: <strong>{{p.client or '—'}}</strong>{% if p.gc %} / {{p.gc}}{% endif %}</p>
+  </div>
+</div>
+
+<h2>Issued invoices</h2>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Invoice #</th><th>Date</th><th>Period</th><th class="n">This period</th><th class="n">Holdback</th>
+    <th class="n">GST</th><th class="n">Total due</th><th>Status</th><th></th></tr></thead>
+  <tbody>{% for i in invoices %}
+    <tr>
+      <td><strong>{{i.number}}</strong>{% if i.posted_to_sov %} <span class="tag" title="Advanced SOV billed-to-date">posted</span>{% endif %}</td>
+      <td class="small">{{i.invoice_date or '—'}}</td>
+      <td class="small">{{i.period_start or '—'}} → {{i.period_end or '—'}}</td>
+      <td class="n">{{i.subtotal|money}}</td>
+      <td class="n muted">{{i.holdback_amount|money}}</td>
+      <td class="n muted">{{i.gst_amount|money}}</td>
+      <td class="n"><strong>{{i.total_due|money}}</strong></td>
+      <td><span class="pill {{'active' if i.status in ('Issued','Paid') else 'gray' if i.status=='Void' else 'draft'}}">{{i.status}}</span></td>
+      <td style="white-space:nowrap">
+        <a class="btn sm ghost" href="/project/{{p.id}}/clientinvoice/{{i.id}}.pdf">PDF</a>
+        {% if i.status=='Draft' %}
+          <form class="inline" method="post" action="/project/{{p.id}}/clientinvoice/{{i.id}}/status"><input type="hidden" name="value" value="Issued"><button class="btn sm">Mark issued</button></form>
+        {% elif i.status=='Issued' %}
+          <form class="inline" method="post" action="/project/{{p.id}}/clientinvoice/{{i.id}}/status"><input type="hidden" name="value" value="Paid"><button class="btn sm">Mark paid</button></form>
+          <form class="inline" method="post" action="/project/{{p.id}}/clientinvoice/{{i.id}}/status" onsubmit="return confirm('Void {{i.number}}? Any SOV progress it posted is reversed.');"><input type="hidden" name="value" value="Void"><button class="btn sm warn">Void</button></form>
+        {% endif %}
+        <form class="inline" method="post" action="/project/{{p.id}}/clientinvoice/{{i.id}}/delete" onsubmit="return confirm('Delete {{i.number}}? Any SOV progress it posted is reversed. This cannot be undone.');"><button class="btn sm danger">✕</button></form>
+      </td>
+    </tr>
+  {% else %}<tr><td colspan="9" class="muted">No client invoices yet. Set the period above and Generate.</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="small muted mt">Invoices are drafts prepared in-app. A human reviews and sends them; IPH policy is that no invoice goes to a client without management/accounting review.</p>
+{% endblock %}

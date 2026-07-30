@@ -1,0 +1,5 @@
+Trans Date,Phase,Cost Type,Description,Units,UM,Unit Cost,Amount,Vendor,PO
+2026-07-08,S-100,S,"Pipe & duct insulation - progress draw 1",0,LS,0,4200.00,Coast Insulation Ltd,PO-2001
+2026-07-09,S-100,S,"Fire-stopping subcontract",0,LS,0,1350.00,SealTech Systems,PO-2002
+2026-07-06,03-100,M,"Sprinkler heads and fittings",1,LS,875.00,875.00,Viking Supply,PO-1010
+2026-07-10,O-100,O,"Site consumables and PPE",0,LS,0,320.00,Acklands Grainger,

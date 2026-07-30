@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Projects</h1>
+<p class="sub">Time &amp; Material material billing — capture, map to SOV, mark up, and track.
+  Procore live pull: {% if procore_ready %}<span class="pill active">connected</span>{% else %}<span class="pill gray">manual drop-in mode</span>{% endif %}
+</p>
+
+<div class="grid g4 mt">
+  <div class="card kpi"><span class="l">Projects</span><span class="v">{{ cards|length }}</span></div>
+  <div class="card kpi"><span class="l">Contract value</span><span class="v">{{ portfolio.contract|money }}</span></div>
+  <div class="card kpi"><span class="l">T&amp;M cost captured</span><span class="v">{{ portfolio.cost|money }}</span></div>
+  <div class="card kpi"><span class="l">T&amp;M billed (w/ markup)</span><span class="v">{{ portfolio.billed|money }}</span></div>
+</div>
+
+<h2>{{ 'Archived projects' if show_archived else 'Active projects' }}
+  <span class="small" style="font-weight:400">
+    {% if show_archived %}· <a href="/">← active projects</a>
+    {% elif archived_count %}· <a href="/?archived=1">view {{archived_count}} archived</a>{% endif %}
+  </span></h2>
+<div class="tbl-wrap">
+<table>
+  <thead><tr><th>Project</th><th>Name</th><th>GC / Client</th><th>Status</th>
+    <th class="n">Contract</th><th class="n">T&amp;M Cost</th><th class="n">T&amp;M Billed</th><th></th></tr></thead>
+  <tbody>
+  {% for c in cards %}
+    <tr>
+      <td><a href="/project/{{c.p.id}}"><strong>{{c.p.number}}</strong></a></td>
+      <td>{{c.p.name}}</td>
+      <td class="small muted">{{c.p.gc}}{% if c.p.client %}<br>{{c.p.client}}{% endif %}</td>
+      <td><span class="pill {{'active' if c.p.status=='Active' else 'gray'}}">{{c.p.status}}</span></td>
+      <td class="n">{{c.p.contract_value|money}}</td>
+      <td class="n">{{c.cost|money}}</td>
+      <td class="n"><strong>{{c.billed|money}}</strong></td>
+      <td>{% if show_archived %}
+        <form class="inline" method="post" action="/project/{{c.p.id}}/unarchive"><button class="btn sm ghost">Reactivate</button></form>
+        {% else %}
+        <form class="inline" method="post" action="/project/{{c.p.id}}/archive" onsubmit="return confirm('Archive {{c.p.number}}? It moves out of the active list (data is kept).')"><button class="btn sm ghost">Archive</button></form>
+        {% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="muted">No {{ 'archived' if show_archived else '' }} projects{{ ' yet — create one below' if not show_archived }}.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<div class="card mt" style="max-width:640px">
+  <h3>New project</h3>
+  <form method="post" action="/project">
+    <div class="row">
+      <div><label>Project number *</label><input name="number" required placeholder="24-1042"></div>
+      <div style="flex:2"><label>Name *</label><input name="name" required placeholder="Riverside Medical — Mechanical"></div>
+    </div>
+    <div class="row">
+      <div><label>General contractor</label><input name="gc"></div>
+      <div><label>Client / owner</label><input name="client"></div>
+      <div><label>Contract value</label><input name="contract_value" type="number" step="0.01" value="0"></div>
+    </div>
+    <div class="row">
+      <div><label>Procore project id (for live pull)</label><input name="procore_project_id"></div>
+      <div><label>Spectrum job #</label><input name="spectrum_job"></div>
+      <div><label>Rate set</label>
+        <select name="rate_set_id">
+          <option value="">— default —</option>
+          {% for rs in rate_sets %}<option value="{{rs.id}}">{{rs.name}}</option>{% endfor %}
+        </select></div>
+    </div>
+    <div class="mt"><button class="btn">Create project</button></div>
+  </form>
+</div>
+{% endblock %}

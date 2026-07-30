@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="crumb"><a href="/">Dashboard</a> / Connect Procore</div>
+<h1>Connect Procore</h1>
+<p class="sub">Link the app to Procore with a service account so it can pull timecards, equipment and daily logs on its own —
+  no per-person login. Credentials are stored <strong>locally on this machine</strong> (not in OneDrive/SharePoint).</p>
+
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Status</span>
+    <span class="v">{% if status.configured %}<span class="pos">Connected-ready</span>{% else %}<span class="neg">Not set up</span>{% endif %}</span></div>
+  <div class="card kpi"><span class="l">Company ID</span><span class="v" style="font-size:15px">{{status.company_id or '—'}}</span></div>
+  <div class="card kpi"><span class="l">Client ID</span><span class="v" style="font-size:15px">{{status.client_id_masked or '—'}}</span></div>
+  <div class="card kpi"><span class="l">Secret source</span><span class="v" style="font-size:15px">{{status.source}}</span></div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Credentials</h3>
+    <form method="post" action="/procore/save">
+      <label>API base URL</label><input name="base" value="{{status.base}}">
+      <label>Company ID</label><input name="company_id" value="{{status.company_id}}" placeholder="562949953425663">
+      <label>Client ID</label><input name="client_id" placeholder="{{ status.client_id_masked or 'paste your Data Connection Client ID' }}">
+      <label>Client Secret</label><input name="client_secret" type="password" placeholder="{{ 'leave blank to keep the saved secret' if status.configured else 'paste your Client Secret' }}" autocomplete="off">
+      <p class="small muted">Paste the values exactly — <b>no quotes</b> around them. The secret is write-only here (never shown back) and saved to <code>{{status.local_path}}</code>.</p>
+      <div class="mt"><button class="btn">Save</button>
+        <form class="inline" method="post" action="/procore/test"><button class="btn warn">Test connection</button></form>
+      </div>
+    </form>
+  </div>
+  <div class="card">
+    <h3>How to get these</h3>
+    <ol class="small">
+      <li>In Procore, open the <b>Developer Portal</b> (developers.procore.com) → your company's <b>Data Connection</b> (service-account / DMSA) app. IPH may already have one (it powers the Procore integration) — reuse its credentials, or create a new app.</li>
+      <li>Copy the app's <b>Client ID</b> and <b>Client Secret</b> from its OAuth credentials, and paste them at left.</li>
+      <li>Make sure the app is <b>installed on the IPH company</b> and has read access to <b>Timesheets, Equipment, Daily Log</b> (and is added to each project you'll pull — see below).</li>
+      <li>Click <b>Save</b>, then <b>Test connection</b>.</li>
+    </ol>
+    <p class="small muted">Company ID for IPH is <code>562949953425663</code> (pre-filled). Full details in <code>PROCORE_SETUP.md</code>.</p>
+  </div>
+</div>
+
+<h2>Project → Procore mapping</h2>
+<p class="sub">Set each project's Procore <b>project id</b> so pulls know where to look. Only mapped projects are pulled.</p>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Project</th><th>Name</th><th>Procore project id</th><th></th></tr></thead>
+  <tbody>{% for p in projects %}
+    <tr>
+      <td><strong>{{p.number}}</strong></td><td class="small">{{p.name}}</td>
+      <td><form id="pc{{p.id}}" class="inline" method="post" action="/project/{{p.id}}/procore_id">
+        <input name="procore_project_id" value="{{p.procore_project_id}}" placeholder="not mapped" style="width:200px"></form></td>
+      <td><button form="pc{{p.id}}" class="btn sm">Save</button></td>
+    </tr>
+  {% else %}<tr><td colspan="4" class="muted">No projects.</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<div class="card mt" style="max-width:820px">
+  <h3>Once connected</h3>
+  <p class="small">Pull on demand from a project's <b>Import</b> tab → “Pull from Procore”, or turn on the automatic scheduled sync:
+    run <code>.\schedule_procore_pull.ps1</code> in the app folder
+    (<code>{{ "C:\\Users\\jhole\\OneDrive - Interior Plumbing & Heating LTD\\Claude\\TM_Billing" }}</code>).
+    The Hillside job is already mapped.</p>
+  <p class="small warnbox">Procore data (timecards etc.) is confidential. Credentials live only on this machine; the app never sends anything back to Procore beyond read requests.</p>
+</div>
+{% endblock %}

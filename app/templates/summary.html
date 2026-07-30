@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% set tab='summary' %}
+{% block body %}
+{% include "_tabs.html" %}
+<h1>LME Master Summary</h1>
+<p class="sub">Every LME period in one place — labour, materials, subcontractors and equipment — with job-to-date billing and margin.
+  <a class="small" href="/project/{{p.id}}/summary.csv">Export (CSV)</a></p>
+
+{% set t = ms.totals %}
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Billed to date</span><span class="v">{{t.billed|money}}</span></div>
+  <div class="card kpi"><span class="l">Cost to date</span><span class="v">{{t.total_cost|money}}</span></div>
+  <div class="card kpi"><span class="l">Gross margin</span><span class="v {{'pos' if t.margin>=0 else 'neg'}}">{{t.margin|money}}</span></div>
+  <div class="card kpi"><span class="l">Margin %</span><span class="v">{{t.margin_pct}}%</span></div>
+</div>
+
+{% if t.labour_est %}
+<div class="warnbox mt">⚠ <strong>{{t.labour_est|money}}</strong> of labour cost is still <strong>estimated</strong>
+  (from Procore hours × rate) and not yet reconciled to actual payroll in accounting —
+  this is the labour lag. Margin above will firm up once Spectrum actuals are imported.
+  ({{t.labour_actual|money}} of labour cost is actual.)</div>
+{% endif %}
+
+<h2>By LME period</h2>
+<div class="tbl-wrap"><table>
+  <thead><tr>
+    <th>LME</th><th>Period</th><th class="n">Lab hrs</th><th class="n">Labour $</th><th class="n">Equip</th>
+    <th class="n">Material</th><th class="n">Subs</th><th class="n">Other</th><th class="n">LOA/Trav</th>
+    <th class="n">Total cost</th><th class="n">Billed</th><th class="n">Margin</th><th style="width:70px">M%</th><th class="n">Billed&nbsp;to&nbsp;date</th>
+  </tr></thead>
+  <tbody>{% for r in ms.rows %}
+    <tr>
+      <td>{% if r.ticket_id %}<a href="/project/{{p.id}}/ticket/{{r.ticket_id}}"><strong>{{r.label}}</strong></a>{% else %}<span class="muted">{{r.label}}</span>{% endif %}
+        {% if r.status %}<br><span class="pill {{'active' if r.status in ('Approved','Invoiced') else 'draft'}}">{{r.status}}</span>{% endif %}</td>
+      <td class="small">{{r.period}}</td>
+      <td class="n">{{r.labour_hours|num}}</td>
+      <td class="n">{{r.labour_cost|money}}{% if r.labour_est %}<br><span class="tag" title="estimated, pending payroll">est {{r.labour_est|money}}</span>{% endif %}</td>
+      <td class="n">{{r.equip_cost|money}}</td>
+      <td class="n">{{r.material|money}}</td>
+      <td class="n">{{r.sub|money}}</td>
+      <td class="n">{{r.other|money}}</td>
+      <td class="n">{{r.loa_travel|money}}</td>
+      <td class="n">{{r.total_cost|money}}</td>
+      <td class="n"><strong>{{r.billed|money}}</strong></td>
+      <td class="n {{'pos' if r.margin>=0 else 'neg'}}">{{r.margin|money}}</td>
+      <td class="n">{{r.margin_pct}}%</td>
+      <td class="n">{{r.billed_to_date|money}}</td>
+    </tr>
+  {% else %}<tr><td colspan="14" class="muted">No cost data yet. Import time, materials and invoices, then create LME tickets.</td></tr>{% endfor %}</tbody>
+  <tfoot><tr>
+    <td colspan="2">Job to date</td>
+    <td class="n">{{t.labour_hours|num}}</td><td class="n">{{t.labour_cost|money}}</td><td class="n">{{t.equip_cost|money}}</td>
+    <td class="n">{{t.material|money}}</td><td class="n">{{t.sub|money}}</td><td class="n">{{t.other|money}}</td><td class="n">{{t.loa_travel|money}}</td>
+    <td class="n">{{t.total_cost|money}}</td><td class="n">{{t.billed|money}}</td>
+    <td class="n {{'pos' if t.margin>=0 else 'neg'}}">{{t.margin|money}}</td><td class="n">{{t.margin_pct}}%</td><td></td>
+  </tr></tfoot>
+</table></div>
+<p class="small muted mt">Cost columns are job cost (all lines, billable or not). Billed reflects billable lines at charge-out + markup, incl. LOA/travel. "Unassigned" = cost not yet tied to an LME ticket. Labour marked <span class="tag">est</span> is Procore-hours × rate pending payroll actuals.</p>
+{% endblock %}

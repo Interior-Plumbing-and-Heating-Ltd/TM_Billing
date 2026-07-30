@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% set tab='import' %}
+{% block body %}
+{% include "_tabs.html" %}
+<h1>Import data</h1>
+<p class="sub">Hybrid ingest — drop in Excel/CSV exports, or pull live from Procore. Re-importing the same file is safe (duplicates are skipped).</p>
+
+<div class="grid g2">
+  <div class="card">
+    <h3>Drop in an export (Excel / CSV)</h3>
+    <form method="post" action="/project/{{p.id}}/import/upload" enctype="multipart/form-data">
+      <label>Source / format</label>
+      <select name="source">
+        {% for src,kind in sources %}<option value="{{src}}">{{src}} — {{kind}}</option>{% endfor %}
+      </select>
+      <label>Worksheet name (xlsx only, optional)</label>
+      <input name="sheet" placeholder="leave blank for first sheet">
+      <label>File</label>
+      <input type="file" name="file" accept=".csv,.xlsx,.xlsm,.tsv" required>
+      <div class="mt"><button class="btn">Upload &amp; import</button></div>
+    </form>
+    <p class="small muted mt">Sources map columns automatically. Column names are configurable in
+      <code>data/column_maps.json</code> — no code change needed for new export layouts.</p>
+    <form method="post" action="/project/{{p.id}}/import/samples" class="mt">
+      <button class="btn ghost sm">Load bundled sample files (demo data)</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Pull live from Procore</h3>
+    {% if procore_ready %}
+      <p class="small">Connected. Project id: <code>{{p.procore_project_id or '— not set —'}}</code></p>
+      <form method="post" action="/project/{{p.id}}/import/procore">
+        <label>Feeds</label>
+        <div class="row">
+          <label class="small"><input type="checkbox" name="kinds" value="time" checked> Timecards</label>
+          <label class="small"><input type="checkbox" name="kinds" value="equipment" checked> Equipment</label>
+          <label class="small"><input type="checkbox" name="kinds" value="dailylog" checked> Daily logs</label>
+        </div>
+        <div class="row">
+          <div><label>Start</label><input type="date" name="start"></div>
+          <div><label>End</label><input type="date" name="end"></div>
+        </div>
+        <div class="mt"><button class="btn warn">Pull from Procore</button></div>
+      </form>
+    {% else %}
+      <p class="warnbox">Procore live pull is not configured. The tool works fully in manual drop-in mode.
+        To enable: copy <code>procore_config.example.json</code> to <code>data/procore_config.json</code>
+        and add your data-connection client id/secret, or set the <code>PROCORE_*</code> env vars.</p>
+    {% endif %}
+  </div>
+</div>
+
+<h2>Import history</h2>
+<div class="tbl-wrap">
+<table>
+  <thead><tr><th>When</th><th>Source</th><th>Kind</th><th>File</th><th class="n">Imported</th><th class="n">Skipped</th><th>By</th><th>Notes</th></tr></thead>
+  <tbody>
+  {% for b in batches %}
+    <tr><td class="small">{{b.imported_at.strftime('%Y-%m-%d %H:%M')}}</td>
+      <td><span class="tag">{{b.source}}</span></td><td>{{b.kind}}</td><td class="small">{{b.filename}}</td>
+      <td class="n">{{b.row_count}}</td><td class="n">{{b.skipped}}</td>
+      <td class="small muted">{{b.imported_by}}</td><td class="small muted">{{b.notes}}</td></tr>
+  {% else %}<tr><td colspan="8" class="muted">No imports yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

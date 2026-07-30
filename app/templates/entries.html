@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% set tab='entries' %}
+{% block body %}
+{% include "_tabs.html" %}
+<h1>Cost entries</h1>
+<p class="sub">Correct a line (fix phase, hours, or ST/OT/DT) and click Save — used when someone missed hours or coded the wrong phase.
+  Un-tick Billable to exclude a line. After correcting, re-issue the LEM as a revision. (showing up to 500)</p>
+
+<div class="tabs">
+  <a href="/project/{{p.id}}/entries" class="{{'on' if not category}}">All</a>
+  {% for k,v in cats.items() %}<a href="/project/{{p.id}}/entries?category={{k}}" class="{{'on' if category==k}}">{{v}}</a>{% endfor %}
+</div>
+
+<details class="mt"><summary>+ Add a missed entry</summary>
+  <div class="card" style="max-width:900px">
+    <form method="post" action="/project/{{p.id}}/entry/add">
+      <div class="row">
+        <div style="max-width:110px"><label>Category</label><select name="category">{% for k,v in cats.items() %}<option value="{{k}}">{{k}} — {{v}}</option>{% endfor %}</select></div>
+        <div><label>Date</label><input type="date" name="work_date"></div>
+        <div><label>Phase code</label><input name="phase_code"></div>
+        <div style="max-width:100px"><label>Type</label><select name="rate_type">{% for k,v in rate_types.items() %}<option value="{{k}}">{{k}}</option>{% endfor %}</select></div>
+      </div>
+      <div class="row">
+        <div style="flex:2"><label>Resource / worker / item</label><input name="resource"></div>
+        <div><label>Class</label><input name="class_name"></div>
+        <div style="max-width:90px"><label>Qty</label><input name="quantity" type="number" step="0.01" value="0"></div>
+        <div style="max-width:90px"><label>Cost rate</label><input name="cost_rate" type="number" step="0.01" value="0"></div>
+      </div>
+      <label>Description</label><input name="description">
+      <div class="mt"><button class="btn">Add entry</button></div>
+    </form>
+  </div>
+</details>
+
+<div class="tbl-wrap mt"><table>
+  <thead><tr><th>Date</th><th>Cat</th><th>Src</th><th>Phase</th><th>Resource / item</th>
+    <th>Type</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Cost</th><th class="n">Billed</th><th>Bill?</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}
+    <tr style="{{'opacity:.5' if not r.e.billable}}">
+      <td class="small">{{r.e.work_date or '—'}}
+        <form id="e{{r.e.id}}" method="post" action="/project/{{p.id}}/entry/{{r.e.id}}/edit"></form></td>
+      <td><span class="tag">{{r.e.category}}</span></td>
+      <td class="small muted">{{r.e.source}}</td>
+      <td><input form="e{{r.e.id}}" name="phase_code" value="{{r.e.phase_code}}" style="width:64px"></td>
+      <td class="small">{{r.e.resource}}{% if r.e.description %} <span class="muted">· {{r.e.description}}</span>{% endif %}
+        {% if r.e.vendor %}<br><span class="tag">{{r.e.vendor}} {{r.e.reference}}</span>{% endif %}
+        <input form="e{{r.e.id}}" type="hidden" name="class_name" value="{{r.e.class_name}}"></td>
+      <td><select form="e{{r.e.id}}" name="rate_type" style="width:56px" {{'disabled' if r.e.category!='L'}}>
+        {% for k,v in rate_types.items() %}<option value="{{k}}" {{'selected' if r.e.rate_type==k}}>{{k}}</option>{% endfor %}</select></td>
+      <td class="n"><input form="e{{r.e.id}}" name="quantity" type="number" step="0.01" value="{{r.e.quantity}}" style="width:60px"></td>
+      <td class="n"><input form="e{{r.e.id}}" name="cost_rate" type="number" step="0.01" value="{{r.e.cost_rate}}" style="width:70px"></td>
+      <td class="n">{{r.e.cost_amount|money}}</td>
+      <td class="n">{{r.billed|money}}</td>
+      <td><input form="e{{r.e.id}}" type="checkbox" name="billable" {{'checked' if r.e.billable}}></td>
+      <td><button form="e{{r.e.id}}" class="btn sm">Save</button></td>
+    </tr>
+  {% else %}<tr><td colspan="12" class="muted">No entries. <a href="/project/{{p.id}}/import">Import data →</a></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

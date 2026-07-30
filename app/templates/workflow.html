@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% set tab='workflow' %}
+{% block body %}
+{% include "_tabs.html" %}
+
+{% macro pill(state) %}
+{%- if state=='done' -%}<span class="pill active">✓ Done</span>
+{%- elif state=='opt' -%}<span class="pill gray">Optional</span>
+{%- elif state=='anytime' -%}<span class="pill gray">Anytime</span>
+{%- else -%}<span class="pill draft">○ To do</span>{%- endif -%}
+{% endmacro %}
+
+{# derive step status from live project counts #}
+{% set s1 = 'done' if st.rate_set else 'todo' %}
+{% set s2 = 'done' if (st.sov>0 and st.phases>0) else 'todo' %}
+{% set s3 = 'done' if st.mapped_phases>0 else 'todo' %}
+{% set s4 = 'done' if st.entries>0 else 'todo' %}
+{% set s5 = 'done' if st.labour_actual>0 else 'opt' %}
+{% set s7 = 'done' if st.tickets>0 else 'todo' %}
+{% set s8 = 'done' if st.posted>0 else 'todo' %}
+{% set s9 = 'done' if st.projections>0 else 'opt' %}
+
+<h1>Workflow — how a T&amp;M job flows through this app</h1>
+<p class="sub">The complete life cycle of a Time &amp; Material job, start to finish. Work top to bottom the first time; after that jump to whatever step you need. Each step tells you what to do, shows where this job stands, and takes you straight to the action.</p>
+
+<div class="card wf-intro">
+  <b>New here?</b> Follow the steps in order. A <span class="pill active">✓ Done</span> chip means this job already has that step covered; <span class="pill draft">○ To do</span> means it's your next move; <span class="pill gray">Optional</span> steps you use only when the job needs them. Nothing is locked — you can redo any step at any time.
+</div>
+
+<!-- 1 -->
+<div class="card wf-step {{'done' if s1=='done'}}">
+  <div class="wf-num">1</div>
+  <div class="wf-body">
+    <h3>Set up the project {{ pill(s1) }}</h3>
+    <p class="wf-how"><b>What:</b> tell the app who this job bills for and (if you'll pull live data) which Procore job it is.
+      <br><b>How:</b> on <b>Overview</b>, pick the <b>Rate Set</b> (the client/division charge-out rates this job bills under). To pull time/costs from Procore, open <b>Connect Procore</b> and set this project's Procore Project ID.</p>
+    <div class="wf-chips">
+      <span class="tag">Rate set: {{ 'set' if st.rate_set else 'not set' }}</span>
+      <span class="tag">Procore ID: {{ 'set' if st.procore_id else '—' }}</span>
+      <span class="tag">Procore connection: {{ 'ready' if st.procore_ready else 'not connected' }}</span>
+    </div>
+    <div class="wf-actions">
+      <a class="btn sm" href="/project/{{p.id}}">Open Overview</a>
+      <a class="btn sm ghost" href="/procore">Connect Procore</a>
+    </div>
+  </div>
+</div>
+
+<!-- 2 -->
+<div class="card wf-step {{'done' if s2=='done'}}">
+  <div class="wf-num">2</div>
+  <div class="wf-body">
+    <h3>Load the SOV &amp; phase codes {{ pill(s2) }}</h3>
+    <p class="wf-how"><b>What:</b> bring in the Schedule of Values (what you invoice against) and the phase/cost codes (how work is tracked).
+      <br><b>How:</b> on <b>SOV / Phase Map</b>, import your <i>T&amp;M Budget</i> workbook (its <i>SOV For Submittal</i> and <i>Phase Code Detail</i> tabs) to load SOV lines, phase codes and budgets in one shot — or click <b>Import phase codes from Procore</b> to pull the code list live, and add SOV lines by hand.</p>
+    <div class="wf-chips">
+      <span class="tag">SOV lines: {{ st.sov }}</span>
+      <span class="tag">Phase codes: {{ st.phases }}</span>
+    </div>
+    <div class="wf-actions"><a class="btn sm" href="/project/{{p.id}}/mapping">Open SOV / Phase Map</a></div>
+  </div>
+</div>
+
+<!-- 3 -->
+<div class="card wf-step {{'done' if s3=='done'}}">
+  <div class="wf-num">3</div>
+  <div class="wf-body">
+    <h3>Map phase codes to SOV lines {{ pill(s3) }}</h3>
+    <p class="wf-how"><b>What:</b> tell the app which SOV line each phase code bills to, so costs roll up to the right invoice line.
+      <br><b>How:</b> on <b>SOV / Phase Map</b>, use the <b>Map to SOV</b> dropdown beside each phase code (quick, saves instantly). Split a phase across lines or map by category (e.g. Material vs Labour) in the mappings table. Flag any <b>Lump-Sum</b> or <b>non-billable</b> phases here too. You don't have to map every code — unmapped codes just won't bill.</p>
+    <div class="wf-chips">
+      <span class="tag">Mapped phases: {{ st.mapped_phases }} / {{ st.phases }}</span>
+    </div>
+    <div class="wf-actions"><a class="btn sm" href="/project/{{p.id}}/mapping#phasecodes">Open SOV / Phase Map</a></div>
+  </div>
+</div>
+
+<!-- 4 -->
+<div class="card wf-step {{'done' if s4=='done'}}">
+  <div class="wf-num">4</div>
+  <div class="wf-body">
+    <h3>Bring in the costs {{ pill(s4) }}</h3>
+    <p class="wf-how"><b>What:</b> load the labour, equipment, materials and subtrade costs for the period.
+      <br><b>How:</b> on <b>Import</b>, pull <b>time, equipment and daily logs from Procore</b>, and drop in Excel exports from your other software (Spectrum, Kojo, BuildCentrix) for materials and sub invoices. Every import is logged as a batch you can review.</p>
+    <div class="wf-chips">
+      <span class="tag">Cost entries: {{ st.entries }}</span>
+      <span class="tag">Daily logs: {{ st.dailylogs }}</span>
+    </div>
+    <div class="wf-actions"><a class="btn sm" href="/project/{{p.id}}/import">Open Import</a></div>
+  </div>
+</div>
+
+<!-- 5 -->
+<div class="card wf-step {{'done' if s5=='done'}}">
+  <div class="wf-num">5</div>
+  <div class="wf-body">
+    <h3>Reconcile labour — Procore vs Spectrum {{ pill(s5) }}</h3>
+    <p class="wf-how"><b>What:</b> line up billed hours against actual payroll cost, so job costing is accurate once payroll catches up.
+      <br><b>How:</b> when payroll is posted, import the <b>Spectrum actual labour</b> export on <b>Labour Reconcile</b>. Actual cost replaces the estimated Procore labour for costing; the hours you bill stay unchanged. Use this whenever there's a lag between the LEM and accounting.</p>
+    <div class="wf-chips"><span class="tag">Actual labour lines: {{ st.labour_actual }}</span></div>
+    <div class="wf-actions"><a class="btn sm" href="/project/{{p.id}}/reconcile">Open Labour Reconcile</a></div>
+  </div>
+</div>
+
+<!-- 6 -->
+<div class="card wf-step">
+  <div class="wf-num">6</div>
+  <div class="wf-body">
+    <h3>Check the entries &amp; daily logs {{ pill('anytime') }}</h3>
+    <p class="wf-how"><b>What:</b> catch mistakes before they hit a bill — wrong phase, missed hours, something that shouldn't be billed.
+      <br><b>How:</b> fix cost entries (phase, hours, type, billable, or add a missed line) on <b>Cost Entries</b>. The <b>Daily Logs</b> tab holds the site narrative that prints on the LEM sign-off sheet.</p>
+    <div class="wf-actions">
+      <a class="btn sm" href="/project/{{p.id}}/entries">Open Cost Entries</a>
+      <a class="btn sm ghost" href="/project/{{p.id}}/dailylogs">Open Daily Logs</a>
+    </div>
+  </div>
+</div>
+
+<!-- 7 -->
+<div class="card wf-step {{'done' if s7=='done'}}">
+  <div class="wf-num">7</div>
+  <div class="wf-body">
+    <h3>Build the T&amp;M billing package (LEM) {{ pill(s7) }}</h3>
+    <p class="wf-how"><b>What:</b> produce the client-facing Labour/Equipment/Material sign-off sheet and its backup.
+      <br><b>How:</b> on <b>T&amp;M Billing</b>, set the date range, create an LME ticket (auto-numbered), then download the <b>LEM sign-off PDF</b>. Attach invoice backups (see <b>Invoices</b>) and export the merged package, or save it straight to the SharePoint job folder. Need a correction? Create a revision of the ticket.</p>
+    <div class="wf-chips"><span class="tag">LEM tickets: {{ st.tickets }}</span></div>
+    <div class="wf-actions">
+      <a class="btn sm" href="/project/{{p.id}}/billing">Open T&amp;M Billing</a>
+      <a class="btn sm ghost" href="/project/{{p.id}}/invoices">Open Invoices</a>
+    </div>
+  </div>
+</div>
+
+<!-- 8 -->
+<div class="card wf-step {{'done' if s8=='done'}}">
+  <div class="wf-num">8</div>
+  <div class="wf-body">
+    <h3>Bill the client (month-end) &amp; post to SOV progress {{ pill(s8) }}</h3>
+    <p class="wf-how"><b>What:</b> issue the month-end invoice to the client and keep the SOV progress current.
+      <br><b>How:</b> on <b>Client Invoices</b>, set the billing period and <b>Generate</b> the invoice — an Application for Payment against the SOV with holdback and GST, auto-numbered and downloadable as a branded PDF. Generating (with the box ticked) advances each SOV line's billed-to-date so next month's “previously billed” is right. Track each invoice Draft → Issued → Paid.</p>
+    <div class="wf-chips"><span class="tag">SOV lines with progress: {{ st.posted }}</span><span class="tag">Client invoices: {{ st.invoices }}</span></div>
+    <div class="wf-actions">
+      <a class="btn sm" href="/project/{{p.id}}/clientinvoices">Open Client Invoices</a>
+      <a class="btn sm ghost" href="/project/{{p.id}}/billing">Open T&amp;M Billing</a>
+    </div>
+  </div>
+</div>
+
+<!-- 9 -->
+<div class="card wf-step {{'done' if s9=='done'}}">
+  <div class="wf-num">9</div>
+  <div class="wf-body">
+    <h3>Track budget, projections &amp; profit {{ pill(s9) }}</h3>
+    <p class="wf-how"><b>What:</b> forecast where the job lands and what it'll make.
+      <br><b>How:</b> on <b>Budget &amp; Projections</b>, enter cost- or hours-to-complete (or at-completion) per phase. The <b>internal</b> view shows cost, revenue and projected profit &amp; margin; the <b>external</b> view is cost-only for sharing. PMs update this as the job moves.</p>
+    <div class="wf-chips"><span class="tag">Projections entered: {{ st.projections }}</span></div>
+    <div class="wf-actions"><a class="btn sm" href="/project/{{p.id}}/budget">Open Budget &amp; Projections</a></div>
+  </div>
+</div>
+
+<!-- 10 -->
+<div class="card wf-step">
+  <div class="wf-num">10</div>
+  <div class="wf-body">
+    <h3>Master Summary — everything in one place {{ pill('anytime') }}</h3>
+    <p class="wf-how"><b>What:</b> your single job-cost log across the whole job.
+      <br><b>How:</b> the <b>Master Summary</b> tab rolls up every LME — labour hours &amp; cost, equipment, materials, subs, LOA/travel, total cost, billed and margin — with a running total. Export to CSV whenever you need it for accounting or a review.</p>
+    <div class="wf-actions"><a class="btn sm" href="/project/{{p.id}}/summary">Open Master Summary</a></div>
+  </div>
+</div>
+
+{% endblock %}

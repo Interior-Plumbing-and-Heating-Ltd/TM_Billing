@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block body %}
+{% if p %}
+  {% set tab='rates' %}
+  {% include "_tabs.html" %}
+  <h1>Rates &amp; Markup</h1>
+  <p class="sub">Project <strong>{{p.number}}</strong> bills under this rate set. Switch set:
+    <form class="inline" method="post" action="/project/{{p.id}}/rateset">
+      <select name="rate_set_id" onchange="this.form.submit()" style="width:auto;display:inline-block;padding:3px 6px">
+        <option value="">— default —</option>
+        {% for s in rate_sets %}<option value="{{s.id}}" {{'selected' if p.rate_set_id==s.id}}>{{s.name}}</option>{% endfor %}
+      </select>
+    </form>
+    · <a href="/rates">manage / import all rate sets →</a></p>
+  {% if not rs %}
+    <div class="warnbox">No rate set assigned and no default exists. Pick one above, or
+      <a href="/rates">import a rate set</a>.</div>
+  {% endif %}
+{% else %}
+  <div class="crumb"><a href="/">Dashboard</a> / <a href="/rates">Rate Sets</a> / {{rs.name if rs}}</div>
+{% endif %}
+
+{% if rs %}
+{% if not p %}<h1>{{rs.name}} {% if rs.is_default %}<span class="pill active">default</span>{% endif %}</h1>{% endif %}
+<p class="sub">{{rs.name}}{% if rs.division %} · {{rs.division}}{% endif %}{% if rs.client %} · {{rs.client}}{% endif %}{% if rs.basis %} · {{rs.basis}}{% endif %}
+  · effective {{rs.effective_date or '—'}}{% if rs.through_date %} → {{rs.through_date}}{% endif %}
+  {% if rs.source_file %}<br><span class="tag">from {{rs.source_file}}</span>{% endif %}</p>
+
+{% if not rs.is_default %}
+<form class="inline" method="post" action="/rates/{{rs.id}}/default"><button class="btn sm ghost">Set as default</button></form>
+{% endif %}
+
+<div class="card mt">
+  <h3>Labour LOA &amp; travel, and unit conversions</h3>
+  <form method="post" action="/rates/{{rs.id}}/settings">
+    <div class="row">
+      <div><label>LOA &amp; travel handling</label>
+        <select name="loa_travel_mode">
+          <option value="included" {{'selected' if rs.loa_travel_mode!='separate'}}>Included in hourly rate</option>
+          <option value="separate" {{'selected' if rs.loa_travel_mode=='separate'}}>Show as a separate line</option>
+        </select></div>
+      <div><label>LOA $ / worker-day</label><input name="loa_per_day" type="number" step="0.01" value="{{rs.loa_per_day}}"></div>
+      <div><label>Travel $ / worker-day</label><input name="travel_per_day" type="number" step="0.01" value="{{rs.travel_per_day}}"></div>
+    </div>
+    <div class="row">
+      <div><label>Labour OT threshold (hr/day)</label><input name="labour_hours_per_day" type="number" step="0.5" value="{{rs.labour_hours_per_day}}"></div>
+      <div><label>Equipment hr → day</label><input name="equip_hours_per_day" type="number" step="0.5" value="{{rs.equip_hours_per_day}}"></div>
+    </div>
+    <div class="mt"><button class="btn">Save settings</button></div>
+    <p class="small muted">When set to <b>separate</b>, LOA + travel is billed per worker-day and shown as its own line on the LEM and billing. When <b>included</b>, it's assumed baked into the labour charge-out rate.</p>
+  </form>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Markup by category (%)</h3>
+    <form method="post" action="/rates/{{rs.id}}/markup">
+      <div class="row">
+        <div><label>Labour</label><input name="L" type="number" step="0.1" value="{{markup.get('L',0)}}"></div>
+        <div><label>Material</label><input name="M" type="number" step="0.1" value="{{markup.get('M',0)}}"></div>
+        <div><label>Equipment</label><input name="E" type="number" step="0.1" value="{{markup.get('E',0)}}"></div>
+        <div><label>Sub</label><input name="S" type="number" step="0.1" value="{{markup.get('S',0)}}"></div>
+        <div><label>Other</label><input name="O" type="number" step="0.1" value="{{markup.get('O',0)}}"></div>
+      </div>
+      <div class="mt"><button class="btn">Save markup</button></div>
+    </form>
+    <p class="small muted">Labour &amp; equipment bill at their charge-out rates below; markup applies to material,
+      subcontract, other — and to any labour/equipment class with no matching rate.</p>
+  </div>
+  <div class="card">
+    <h3>Projects on this set</h3>
+    {% for pr in projects %}<div><a href="/project/{{pr.id}}/rates">{{pr.number}} — {{pr.name}}</a></div>
+    {% else %}<p class="muted">No projects assigned.</p>{% endfor %}
+  </div>
+</div>
+
+<h2>Labour charge-out rates ($/hr)</h2>
+<p class="small muted">Edit any value and click Save on that row. Regular is the default T&amp;M bill rate; cost is used for budget/variance.</p>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Classification</th><th class="n">Cost</th><th class="n">Regular</th><th class="n">Overtime</th>
+    <th class="n">Double-time</th><th class="n">Blended 12-hr</th><th></th></tr></thead>
+  <tbody>{% for r in labor %}
+    <tr>
+      <td><strong>{{r.class_name}}</strong>
+        <form id="lab{{r.id}}" method="post" action="/rates/labor/{{r.id}}/update"></form></td>
+      <td class="n"><input form="lab{{r.id}}" name="cost_rate" type="number" step="0.01" value="{{r.cost_rate}}" style="width:82px"></td>
+      <td class="n"><input form="lab{{r.id}}" name="bill_rate" type="number" step="0.01" value="{{r.bill_rate}}" style="width:82px"></td>
+      <td class="n"><input form="lab{{r.id}}" name="ot_rate" type="number" step="0.01" value="{{r.ot_rate}}" style="width:82px"></td>
+      <td class="n"><input form="lab{{r.id}}" name="dt_rate" type="number" step="0.01" value="{{r.dt_rate}}" style="width:82px"></td>
+      <td class="n"><input form="lab{{r.id}}" name="blended_rate" type="number" step="0.01" value="{{r.blended_rate}}" style="width:82px"></td>
+      <td style="white-space:nowrap"><button form="lab{{r.id}}" class="btn sm">Save</button>
+        <form class="inline" method="post" action="/rates/labor/{{r.id}}/delete" onsubmit="return confirm('Remove {{r.class_name}}?')"><button class="btn sm danger">✕</button></form></td>
+    </tr>
+  {% else %}<tr><td colspan="7" class="muted">No labour rates.</td></tr>{% endfor %}</tbody>
+</table></div>
+<details class="mt"><summary>Add / update labour class</summary>
+  <form method="post" action="/rates/labor/add"><input type="hidden" name="rate_set_id" value="{{rs.id}}">
+    <div class="row"><div style="flex:2"><label>Class name</label><input name="class_name" required></div>
+      <div><label>Cost/hr</label><input name="cost_rate" type="number" step="0.01" value="0"></div>
+      <div><label>Regular</label><input name="bill_rate" type="number" step="0.01" value="0"></div></div>
+    <div class="row"><div><label>Overtime</label><input name="ot_rate" type="number" step="0.01" value="0"></div>
+      <div><label>Double-time</label><input name="dt_rate" type="number" step="0.01" value="0"></div>
+      <div><label>Blended</label><input name="blended_rate" type="number" step="0.01" value="0"></div></div>
+    <div class="mt"><button class="btn sm">Save</button></div>
+  </form>
+</details>
+
+<h2>Equipment charge-out rates ($)</h2>
+<p class="small muted">Daily is the bill rate; Procore equipment hours convert to days at {{rs.equip_hours_per_day}} hr/day.</p>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Description</th><th>Category</th><th class="n">Daily</th><th class="n">Weekly</th><th class="n">4-Week</th><th></th></tr></thead>
+  <tbody>{% for r in equip %}
+    <tr>
+      <td>{{r.class_name}}<form id="eq{{r.id}}" method="post" action="/rates/equip/{{r.id}}/update"></form></td>
+      <td class="small">{{r.category}}</td>
+      <td class="n"><input form="eq{{r.id}}" name="daily_rate" type="number" step="0.01" value="{{r.daily_rate}}" style="width:82px"></td>
+      <td class="n"><input form="eq{{r.id}}" name="weekly_rate" type="number" step="0.01" value="{{r.weekly_rate}}" style="width:90px"></td>
+      <td class="n"><input form="eq{{r.id}}" name="four_week_rate" type="number" step="0.01" value="{{r.four_week_rate}}" style="width:90px"></td>
+      <td style="white-space:nowrap"><button form="eq{{r.id}}" class="btn sm">Save</button>
+        <form class="inline" method="post" action="/rates/equip/{{r.id}}/delete" onsubmit="return confirm('Remove {{r.class_name}}?')"><button class="btn sm danger">✕</button></form></td>
+    </tr>
+  {% else %}<tr><td colspan="6" class="muted">No equipment rates.</td></tr>{% endfor %}</tbody>
+</table></div>
+<details class="mt"><summary>Add / update equipment</summary>
+  <form method="post" action="/rates/equip/add"><input type="hidden" name="rate_set_id" value="{{rs.id}}">
+    <div class="row"><div style="flex:2"><label>Description</label><input name="class_name" required></div>
+      <div><label>Category</label><input name="category"></div></div>
+    <div class="row"><div><label>Daily</label><input name="daily_rate" type="number" step="0.01" value="0"></div>
+      <div><label>Weekly</label><input name="weekly_rate" type="number" step="0.01" value="0"></div>
+      <div><label>4-Week</label><input name="four_week_rate" type="number" step="0.01" value="0"></div></div>
+    <div class="mt"><button class="btn sm">Save</button></div>
+  </form>
+</details>
+{% endif %}
+
+{% if p %}
+<script>
+// keep rate edits on the project's Rates tab
+document.addEventListener('DOMContentLoaded', function () {
+  var next = "/project/{{p.id}}/rates";
+  document.querySelectorAll('form[method="post"]').forEach(function (f) {
+    if (f.querySelector('input[name=next]')) return;
+    var i = document.createElement('input'); i.type = 'hidden'; i.name = 'next'; i.value = next;
+    f.appendChild(i);
+  });
+});
+</script>
+{% endif %}
+{% endblock %}

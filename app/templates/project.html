@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% set tab='overview' %}
+{% block body %}
+{% include "_tabs.html" %}
+<h1>{{p.number}} — {{p.name}}</h1>
+<p class="sub">{{p.gc}} · {{p.client}} · <span class="pill {{'active' if p.status=='Active' else 'gray'}}">{{p.status}}</span>
+  · {{ entry_count }} cost entries
+  · Rate set:
+  <form class="inline" method="post" action="/project/{{p.id}}/rateset">
+    <select name="rate_set_id" onchange="this.form.submit()" style="width:auto;display:inline-block;padding:3px 6px">
+      <option value="">— default{% if summary.rate_set %} ({{summary.rate_set.name}}){% endif %} —</option>
+      {% for rs in rate_sets %}<option value="{{rs.id}}" {{'selected' if p.rate_set_id==rs.id}}>{{rs.name}}</option>{% endfor %}
+    </select>
+  </form>
+  {% if summary.rate_set %}<a class="small" href="/project/{{p.id}}/rates">view rates →</a>{% endif %}
+</p>
+
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Contract</span><span class="v">{{p.contract_value|money}}</span></div>
+  <div class="card kpi"><span class="l">T&amp;M Cost</span><span class="v">{{summary.total_cost|money}}</span></div>
+  <div class="card kpi"><span class="l">Markup</span><span class="v">{{summary.total_markup|money}}</span></div>
+  <div class="card kpi"><span class="l">T&amp;M Billed</span><span class="v">{{summary.total_billed|money}}</span></div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Cost &amp; billing by category</h3>
+    <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>Category</th><th class="n">Cost</th><th class="n">Markup %</th><th class="n">Billed</th></tr></thead>
+      <tbody>
+      {% for c,label in summary.labels.items() %}
+        {% set r = summary.rows[c] %}
+        {% if r.cost or r.billed %}
+        <tr><td>{{label}}</td><td class="n">{{r.cost|money}}</td>
+          <td class="n">{{ (summary.markup[c]*100)|round(1) }}%</td>
+          <td class="n">{{r.billed|money}}</td></tr>
+        {% endif %}
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><td>Total</td><td class="n">{{summary.total_cost|money}}</td><td></td>
+        <td class="n">{{summary.total_billed|money}}</td></tr></tfoot>
+    </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Billed by SOV line</h3>
+    <div class="tbl-wrap">
+    <table>
+      <thead><tr><th>SOV</th><th>Description</th><th class="n">Billed</th></tr></thead>
+      <tbody>
+      {% for s in roll.sov %}
+        <tr><td>{{s.sov_number}}</td><td>{{s.description}}</td><td class="n">{{s.billed|money}}</td></tr>
+      {% endfor %}
+      {% if roll.unmapped.billed %}
+        <tr><td colspan="2" class="neg">Unmapped ({{roll.unmapped.phases|join(', ')}})</td>
+          <td class="n neg">{{roll.unmapped.billed|money}}</td></tr>
+      {% endif %}
+      </tbody>
+      <tfoot><tr><td colspan="2">Total</td><td class="n">{{roll.total_billed|money}}</td></tr></tfoot>
+    </table>
+    </div>
+    {% if roll.unmapped.billed %}<p class="warnbox mt">Some phase codes are not mapped to an SOV line —
+      <a href="/project/{{p.id}}/mapping">fix mapping</a>.</p>{% endif %}
+  </div>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Budget snapshot</h3>
+    <div class="grid g3">
+      <div class="kpi"><span class="l">Budget</span><span class="v">{{bud.totals.budget_cost|money}}</span></div>
+      <div class="kpi"><span class="l">Cost to date</span><span class="v">{{bud.totals.cost_to_date|money}}</span></div>
+      <div class="kpi"><span class="l">Forecast</span><span class="v">{{bud.totals.forecast|money}}</span></div>
+    </div>
+    {% set v = bud.totals.variance %}
+    <p class="mt">Projected variance:
+      <strong class="{{'pos' if v>=0 else 'neg'}}">{{v|money}}</strong>
+      {{'under' if v>=0 else 'over'}} budget · <a href="/project/{{p.id}}/budget">open budget tracker →</a></p>
+  </div>
+  <div class="card">
+    <h3>Recent daily logs</h3>
+    {% for l in logs %}
+      <details><summary>{{l.log_date}} · {{l.manpower}} crew · {{l.weather}}</summary>
+        <p class="small">{{l.notes}}</p></details>
+    {% else %}<p class="muted">No daily logs imported.</p>{% endfor %}
+    <p class="mt"><a href="/project/{{p.id}}/dailylogs">all logs →</a></p>
+  </div>
+</div>
+
+<h2>Recent imports</h2>
+<div class="tbl-wrap">
+<table>
+  <thead><tr><th>When</th><th>Source</th><th>Kind</th><th>File</th><th class="n">Rows</th><th class="n">Skipped</th><th>By</th></tr></thead>
+  <tbody>
+  {% for b in batches %}
+    <tr><td class="small">{{b.imported_at.strftime('%Y-%m-%d %H:%M')}}</td>
+      <td><span class="tag">{{b.source}}</span></td><td>{{b.kind}}</td><td class="small">{{b.filename}}</td>
+      <td class="n">{{b.row_count}}</td><td class="n">{{b.skipped}}</td><td class="small muted">{{b.imported_by}}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">Nothing imported yet — <a href="/project/{{p.id}}/import">import data</a>.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

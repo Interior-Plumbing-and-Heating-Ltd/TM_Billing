@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% set tab='invoices' %}
+{% block body %}
+{% include "_tabs.html" %}
+<h1>Invoice register &amp; backup</h1>
+<p class="sub">Built from your Spectrum drop-in (material, subcontract &amp; outside-supplier lines), grouped by invoice #.
+  Batch-upload the invoice PDFs and they auto-match to each row by the invoice number in the filename.</p>
+
+<div class="card">
+  <form method="get" action="/project/{{p.id}}/invoices" class="row" style="align-items:flex-end">
+    <div><label>From</label><input type="date" name="start" value="{{start}}"></div>
+    <div><label>To</label><input type="date" name="end" value="{{end}}"></div>
+    <div><label>LME ticket</label>
+      <select name="ticket_id"><option value="">— whole job —</option>
+        {% for t in tickets %}<option value="{{t.id}}" {{'selected' if ticket_id==(t.id|string)}}>{{t.ticket_number}}</option>{% endfor %}
+      </select></div>
+    <div style="max-width:110px"><button class="btn">Apply</button></div>
+    <div style="max-width:150px"><a class="btn ghost" href="/project/{{p.id}}/invoices/register.csv?start={{start}}&end={{end}}&ticket_id={{ticket_id}}">Export register (CSV)</a></div>
+  </form>
+</div>
+
+<div class="grid g4 mt">
+  <div class="card kpi"><span class="l">Invoices</span><span class="v">{{totals.count}}</span></div>
+  <div class="card kpi"><span class="l">Backup attached</span><span class="v">{{totals.attached}} / {{totals.count}}</span></div>
+  <div class="card kpi"><span class="l">Cost</span><span class="v">{{totals.cost|money}}</span></div>
+  <div class="card kpi"><span class="l">Billed (w/ markup)</span><span class="v">{{totals.billed|money}}</span></div>
+</div>
+
+<div class="card mt" style="max-width:820px">
+  <h3>Batch-upload invoice PDFs</h3>
+  <p class="small muted">Select many PDFs at once. Name each file with its invoice number (e.g. <code>INV-88213.pdf</code>) so it links to the matching register row automatically.</p>
+  <form method="post" action="/project/{{p.id}}/invoices/batch" enctype="multipart/form-data">
+    <div class="row">
+      <div style="flex:2"><label>Invoice PDFs (multiple)</label><input type="file" name="files" accept=".pdf,.png,.jpg,.jpeg" multiple required></div>
+      <div><label>Attach to LME ticket (optional)</label>
+        <select name="ticket_id"><option value="">— job-wide —</option>
+          {% for t in tickets %}<option value="{{t.id}}">{{t.ticket_number}}</option>{% endfor %}
+        </select></div>
+    </div>
+    <div class="mt"><button class="btn">Upload invoices</button></div>
+  </form>
+</div>
+
+<h2>Register</h2>
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Invoice #</th><th>Vendor</th><th>Cost code(s)</th><th>Cat</th><th>Date</th>
+    <th class="n">Cost</th><th class="n">Markup</th><th class="n">Billed</th><th class="n">Lines</th><th>Backup</th></tr></thead>
+  <tbody>{% for r in rows %}
+    <tr>
+      <td><strong>{{r.invoice or '—'}}</strong></td>
+      <td class="small">{{r.vendor}}</td>
+      <td class="small">{{r.phases}}</td>
+      <td><span class="tag">{{r.cats}}</span></td>
+      <td class="small">{{r.date}}</td>
+      <td class="n">{{r.cost|money}}</td>
+      <td class="n">{{r.markup|money}}</td>
+      <td class="n"><strong>{{r.billed|money}}</strong></td>
+      <td class="n">{{r.lines}}</td>
+      <td>{% if r.attached %}<a class="pill active" href="/project/{{p.id}}/attachment/{{r.att.id}}" target="_blank" title="{{r.att.filename}}">PDF ✓</a>{% else %}<span class="pill draft">missing</span>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="10" class="muted">No invoice lines yet. Drop a Spectrum export on the <a href="/project/{{p.id}}/import">Import</a> tab (material/sub lines with an invoice # in the reference column).</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td colspan="5">Total ({{totals.attached}}/{{totals.count}} with backup)</td>
+    <td class="n">{{totals.cost|money}}</td><td></td><td class="n">{{totals.billed|money}}</td><td colspan="2"></td></tr></tfoot>
+</table></div>
+<p class="small muted mt">Rows marked <span class="pill draft">missing</span> have no backup PDF attached yet. The invoice # comes from the reference/PO column of your Spectrum import.</p>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="crumb"><a href="/">Dashboard</a> / Rate Sets</div>
+<h1>Rate Sets</h1>
+<p class="sub">Charge-out rates + markups loaded from IPH rate-builder workbooks, per client / division / year.
+  Projects bill under a rate set; the <span class="pill active">default</span> set is used when a project has none.
+  <span class="warnbox">Rates and margins are confidential and require review before use on live billing.</span></p>
+
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Rate set</th><th>Division</th><th>Client</th><th>Basis</th><th>Effective</th>
+    <th class="n">Labour</th><th class="n">Equip</th><th class="n">Projects</th><th></th></tr></thead>
+  <tbody>{% for c in cards %}
+    <tr>
+      <td><a href="/rates/{{c.rs.id}}"><strong>{{c.rs.name}}</strong></a>
+        {% if c.rs.is_default %}<span class="pill active">default</span>{% endif %}</td>
+      <td>{{c.rs.division}}</td><td>{{c.rs.client}}</td><td>{{c.rs.basis}}</td>
+      <td class="small">{{c.rs.effective_date or '—'}}{% if c.rs.through_date %} → {{c.rs.through_date}}{% endif %}</td>
+      <td class="n">{{c.labour}}</td><td class="n">{{c.equip}}</td><td class="n">{{c.projects}}</td>
+      <td><a class="btn sm ghost" href="/rates/{{c.rs.id}}">Open</a></td>
+    </tr>
+  {% else %}<tr><td colspan="9" class="muted">No rate sets yet — import one below.</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<div class="card mt" style="max-width:820px">
+  <h3>Classification aliases</h3>
+  <p class="small muted">Map a labour classification as it arrives from Procore (or an Excel import) to one of your
+    rate-set classes, so the right rate is billed. Global across projects; the LEM still shows the original
+    classification. Example: <span class="tag">Supervisor Level 2 → Foreman</span>.</p>
+
+  {% if unmatched %}
+  <div class="warnbox">These imported labour classifications don't match any rate class and have no alias — they bill at $0 until mapped:
+    {% for c in unmatched %}<button type="button" class="btn sm warn" style="margin:2px" onclick="document.getElementById('af').value='{{c|e}}';document.getElementById('af').focus()">{{c}}</button>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="tbl-wrap mt"><table>
+    <thead><tr><th>From (imported classification)</th><th>Bills as (rate class)</th><th></th></tr></thead>
+    <tbody>{% for a in aliases %}
+      <tr><td>{{a.from_name}}</td><td><strong>{{a.to_class}}</strong></td>
+        <td><form class="inline" method="post" action="/rates/alias/{{a.id}}/delete"><button class="btn sm danger">✕</button></form></td></tr>
+    {% else %}<tr><td colspan="3" class="muted">No aliases yet.</td></tr>{% endfor %}</tbody>
+  </table></div>
+
+  <form method="post" action="/rates/alias/add" class="row mt" style="align-items:flex-end">
+    <div><label>From (imported classification)</label>
+      <input id="af" name="from_name" list="observed_classes" required placeholder="Supervisor Level 2"></div>
+    <div><label>Bills as (rate class)</label>
+      <input name="to_class" list="rate_classes" required placeholder="Foreman"></div>
+    <div style="max-width:120px"><button class="btn">Add alias</button></div>
+  </form>
+  <datalist id="observed_classes">{% for c in observed %}<option value="{{c|e}}">{% endfor %}</datalist>
+  <datalist id="rate_classes">{% for c in rate_classes %}<option value="{{c|e}}">{% endfor %}</datalist>
+  <p class="small muted mt">Available rate classes: {% for c in rate_classes %}<span class="tag">{{c}}</span> {% endfor %}</p>
+</div>
+
+<div class="card mt" style="max-width:820px">
+  <h3>Import a rate set from IPH rate-builder workbooks</h3>
+  <p class="small muted">Upload the labour rate sheet (the "IPH Mechanical Letterhead" schedule of rates) and/or the
+    equipment rate template. Re-importing with the same name refreshes that set in place.</p>
+  <form method="post" action="/rates/import" enctype="multipart/form-data">
+    <div class="row">
+      <div style="flex:2"><label>Rate set name *</label><input name="name" required placeholder="Data Center 2026"></div>
+      <div><label>Division</label><input name="division" placeholder="Mechanical"></div>
+    </div>
+    <div class="row">
+      <div><label>Client</label><input name="client"></div>
+      <div><label>Basis</label><input name="basis" placeholder="Industrial"></div>
+      <div style="max-width:150px"><label>Default set?</label>
+        <select name="is_default"><option value="">No</option><option value="1">Yes</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>Labour workbook (.xlsx)</label><input type="file" name="labour_file" accept=".xlsx,.xlsm"></div>
+      <div><label>Equipment workbook (.xlsx)</label><input type="file" name="equip_file" accept=".xlsx,.xlsm"></div>
+    </div>
+    <div class="mt"><button class="btn">Import rate set</button></div>
+  </form>
+</div>
+{% endblock %}

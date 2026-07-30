@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% set tab='budget' %}
+{% block body %}
+{% include "_tabs.html" %}
+{% set internal = (view != 'external') %}
+{% set t = report.totals %}
+<h1>Budget, Projections &amp; {% if internal %}Profit{% else %}Billing{% endif %} Report</h1>
+<p class="sub">
+  <a class="btn sm {{'ghost' if not internal else ''}}" href="/project/{{p.id}}/budget?view=internal">Internal (our cost → profit)</a>
+  <a class="btn sm {{'ghost' if internal else ''}}" href="/project/{{p.id}}/budget?view=external">External (billed value)</a>
+  <a class="btn sm ghost" href="/project/{{p.id}}/budget/export.csv?view={{ 'internal' if internal else 'external' }}">Export CSV</a>
+  {% if internal %}<span class="warnbox">Internal — our cost, revenue &amp; margin. Do not share externally.</span>{% endif %}
+</p>
+
+{% if internal %}
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Budget</span><span class="v">{{t.budget_cost|money}}</span></div>
+  <div class="card kpi"><span class="l">Forecast cost</span><span class="v">{{t.forecast|money}}</span></div>
+  <div class="card kpi"><span class="l">Proj. revenue</span><span class="v">{{t.proj_revenue|money}}</span></div>
+  <div class="card kpi"><span class="l">Proj. profit</span><span class="v {{'pos' if t.proj_profit>=0 else 'neg'}}">{{t.proj_profit|money}} <span class="small">({{t.margin_pct}}%)</span></span></div>
+</div>
+
+<h2>By phase code — cost &amp; profit</h2>
+<div class="tbl-wrap"><table>
+  <thead><tr>
+    <th>Phase</th><th>Description</th><th class="n">Budget</th><th class="n">Cost&nbsp;to&nbsp;date</th>
+    <th style="width:80px">Spent</th><th class="n">Committed</th><th class="n">To&nbsp;complete</th><th class="n">Forecast&nbsp;cost</th>
+    <th class="n">Variance</th><th class="n">Billed&nbsp;TD</th><th class="n">Proj.&nbsp;rev</th><th class="n">Proj.&nbsp;profit</th><th style="width:56px">M%</th>
+  </tr></thead>
+  <tbody>{% for r in report.rows %}
+    <tr>
+      <td><strong>{{r.code}}</strong> <span class="tag">{{r.category}}</span>{% if r.lump_sum %} <span class="pill gray">LS</span>{% elif not r.billable %} <span class="pill draft">non-bill</span>{% endif %}
+        {% if r.budget_hours or r.hours_to_date %}<br><span class="small muted">{{r.hours_to_date|num}}/{{r.budget_hours|num}} hr{% if r.forecast_hours %} → {{r.forecast_hours|num}}{% endif %}</span>{% endif %}</td>
+      <td class="small">{{r.description}}{% if r.proj_as_of %}<br><span class="tag" title="{{r.proj_note}}">{{r.proj_mode}} · {{r.proj_as_of}}</span>{% endif %}</td>
+      <td class="n">{{r.budget_cost|money}}</td><td class="n">{{r.cost_to_date|money}}</td>
+      <td>{% set pc = r.pct_spent if r.pct_spent<=100 else 100 %}<div class="bar"><span class="{{'over' if r.pct_spent>100}}" style="width:{{pc}}%"></span></div><span class="small muted">{{r.pct_spent}}%</span></td>
+      <td class="n">{{r.committed|money}}</td><td class="n">{{r.etc|money}}</td><td class="n"><strong>{{r.forecast|money}}</strong></td>
+      <td class="n {{'pos' if r.variance>=0 else 'neg'}}">{{r.variance|money}}</td>
+      <td class="n">{{r.billed_to_date|money}}</td><td class="n">{{r.proj_revenue|money}}</td>
+      <td class="n {{'pos' if r.proj_profit>=0 else 'neg'}}">{{r.proj_profit|money}}</td><td class="n">{{r.margin_pct}}%</td>
+    </tr>
+  {% else %}<tr><td colspan="13" class="muted">No phase codes / budget yet.</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td colspan="2">Total</td><td class="n">{{t.budget_cost|money}}</td><td class="n">{{t.cost_to_date|money}}</td><td></td>
+    <td class="n">{{t.committed|money}}</td><td class="n">{{t.etc|money}}</td><td class="n">{{t.forecast|money}}</td>
+    <td class="n {{'pos' if t.variance>=0 else 'neg'}}">{{t.variance|money}}</td><td class="n">{{t.billed_to_date|money}}</td>
+    <td class="n">{{t.proj_revenue|money}}</td><td class="n {{'pos' if t.proj_profit>=0 else 'neg'}}">{{t.proj_profit|money}}</td><td class="n">{{t.margin_pct}}%</td></tr></tfoot>
+</table></div>
+<p class="small muted mt">Cost columns are job cost. Proj. revenue carries the realized billing ratio forward; profit = revenue − forecast cost. Labour projected in hours converts at our <b>cost</b> $/hr.</p>
+
+{% else %}
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Billed to date</span><span class="v">{{t.billed_to_date|money}}</span></div>
+  <div class="card kpi"><span class="l">Projected billed</span><span class="v">{{t.proj_revenue|money}}</span></div>
+  <div class="card kpi"><span class="l">Remaining to bill</span><span class="v">{{ (t.proj_revenue - t.billed_to_date)|money }}</span></div>
+  <div class="card kpi"><span class="l">% billed</span><span class="v">{{ ((t.billed_to_date/t.proj_revenue*100)|round(0)) if t.proj_revenue else 0 }}%</span></div>
+</div>
+
+<h2>By phase code — projected billing (average billed rate)</h2>
+<div class="tbl-wrap"><table>
+  <thead><tr>
+    <th>Phase</th><th>Description</th><th class="n">Hrs&nbsp;to&nbsp;date</th><th class="n">Forecast&nbsp;hrs</th>
+    <th class="n">Avg&nbsp;billed&nbsp;$/hr</th><th class="n">Billed&nbsp;to&nbsp;date</th><th class="n">Projected&nbsp;billed</th>
+  </tr></thead>
+  <tbody>{% for r in report.rows %}{% if r.billable %}
+    <tr>
+      <td><strong>{{r.code}}</strong> <span class="tag">{{r.category}}</span></td>
+      <td class="small">{{r.description}}</td>
+      <td class="n">{% if r.category=='L' %}{{r.hours_to_date|num}}{% else %}—{% endif %}</td>
+      <td class="n">{% if r.category=='L' and r.forecast_hours %}{{r.forecast_hours|num}}{% else %}—{% endif %}</td>
+      <td class="n">{% if r.category=='L' and r.avg_billed_rate %}{{r.avg_billed_rate|money}}{% else %}—{% endif %}</td>
+      <td class="n">{{r.billed_to_date|money}}</td>
+      <td class="n"><strong>{{r.proj_revenue|money}}</strong></td>
+    </tr>
+  {% endif %}{% else %}<tr><td colspan="7" class="muted">Nothing billable yet.</td></tr>{% endfor %}</tbody>
+  <tfoot><tr><td colspan="5">Total</td><td class="n">{{t.billed_to_date|money}}</td><td class="n">{{t.proj_revenue|money}}</td></tr></tfoot>
+</table></div>
+<p class="small muted mt">Projected billed values remaining labour hours at the <b>average billed rate</b> to date (billed ÷ hours). Materials/subs/other project at their realized billing. Our cost and margin are not shown on this report.</p>
+{% endif %}
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Update a projection</h3>
+    <p class="small muted">Enter <b>one</b> forecast field (top wins): cost-at-completion, cost-to-complete, or — for labour — hours-at-completion / hours-to-complete (converted at the $/hr basis below for cost; billed value uses the average billed rate).</p>
+    <form method="post" action="/project/{{p.id}}/projection/add">
+      <label>Phase code</label>
+      <select name="phase_code" required>{% for ph in phases %}<option value="{{ph.code}}">{{ph.code}} — {{ph.description}}</option>{% endfor %}</select>
+      <div class="row">
+        <div><label>As-of date</label><input type="date" name="as_of_date" value="{{today}}"></div>
+        <div><label>Committed (POs/subs)</label><input name="committed" type="number" step="0.01" value="0"></div>
+      </div>
+      <div class="row">
+        <div><label>Cost at completion ($)</label><input name="cost_at_completion" type="number" step="0.01" value="0"></div>
+        <div><label>Cost to complete ($)</label><input name="est_to_complete" type="number" step="0.01" value="0"></div>
+      </div>
+      <div class="row">
+        <div><label>Hours at completion</label><input name="hours_at_completion" type="number" step="0.1" value="0"></div>
+        <div><label>Hours to complete</label><input name="hours_to_complete" type="number" step="0.1" value="0"></div>
+      </div>
+      <div class="row">
+        <div><label>Cost $/hr basis</label>
+          <select name="rate_basis">
+            <option value="auto">Auto (actual avg if hrs spent, else budget)</option>
+            <option value="budget">Budget $/hr</option>
+            <option value="actual">Actual avg $/hr to date</option>
+            <option value="manual">Manual →</option>
+          </select></div>
+        <div><label>Manual cost $/hr</label><input name="rate_per_hour" type="number" step="0.01" value="0"></div>
+        <div><label>% complete (fallback)</label><input name="pct_complete" type="number" step="0.1" value="0"></div>
+      </div>
+      <label>Note</label><input name="note"><label>PM</label><input name="created_by" value="Jeremy">
+      <div class="mt"><button class="btn">Save projection</button></div>
+    </form>
+  </div>
+  <div class="card">
+    <h3>Projection history</h3>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>As of</th><th>Phase</th><th>Basis</th><th class="n">CTC</th><th class="n">Committed</th><th>By</th></tr></thead>
+      <tbody>{% for pr in projections %}<tr><td class="small">{{pr.as_of_date}}</td><td>{{pr.phase_code}}</td>
+        <td class="small">{% if pr.cost_at_completion %}CAC ${{pr.cost_at_completion|round(0)}}{% elif pr.est_to_complete %}CTC ${{pr.est_to_complete|round(0)}}{% elif pr.hours_at_completion %}{{pr.hours_at_completion}}h@comp{% elif pr.hours_to_complete %}{{pr.hours_to_complete}}h to go{% elif pr.pct_complete %}{{pr.pct_complete}}%{% endif %}</td>
+        <td class="n">{{pr.est_to_complete|money}}</td><td class="n">{{pr.committed|money}}</td><td class="small muted">{{pr.created_by}}</td></tr>
+      {% else %}<tr><td colspan="6" class="muted">No projections saved.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div>
+</div>
+{% endblock %}

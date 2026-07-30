@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% set tab='dailylogs' %}
+{% block body %}
+{% include "_tabs.html" %}
+<h1>Daily logs</h1>
+<p class="sub">Procore daily logs captured for this project. These attach to T&amp;M ticket packages by date to back up billed work.</p>
+
+<div class="tbl-wrap"><table>
+  <thead><tr><th>Date</th><th class="n">Crew</th><th>Weather</th><th>Author</th><th>Notes</th><th>Source</th></tr></thead>
+  <tbody>{% for l in logs %}
+    <tr><td class="small">{{l.log_date or '—'}}</td><td class="n">{{l.manpower}}</td>
+      <td class="small">{{l.weather}}</td><td class="small">{{l.author}}</td>
+      <td>{{l.notes}}</td><td><span class="tag">{{l.source}}</span></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No daily logs. Import them on the <a href="/project/{{p.id}}/import">Import</a> tab.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

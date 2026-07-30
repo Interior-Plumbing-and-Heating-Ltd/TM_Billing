@@ -1,0 +1,15 @@
+Date,Employee,Cost Code Class,Cost Code,Hours,Rate,Time Type,Description
+2026-07-06,John Smith,Journeyman Plumber,01-200,8,,Regular,Rough-in level 2
+2026-07-06,Mike Brown,Apprentice Plumber,01-200,8,,Regular,Rough-in level 2
+2026-07-06,Dave Wilson,Foreman,01-100,4,,Regular,Underground layout
+2026-07-07,John Smith,Journeyman Plumber,01-200,8,,Regular,Rough-in level 2
+2026-07-07,John Smith,Journeyman Plumber,01-200,2,,Overtime,After-hours tie-in
+2026-07-07,Sarah Lee,Journeyman Pipefitter,02-200,8,,Regular,HVAC hydronic piping
+2026-07-07,Tom Clark,Sheet Metal Journeyman,02-100,8,,Regular,Duct install AHU-1
+2026-07-08,Sarah Lee,Journeyman Pipefitter,02-200,10,,Regular,HVAC hydronic piping
+2026-07-08,Mike Brown,Apprentice Plumber,01-200,8,,Regular,Rough-in level 2
+2026-07-08,Rick Adams,Journeyman Sprinkler,03-100,8,,Regular,FP mains level 1
+2026-07-09,Tom Clark,Sheet Metal Journeyman,02-100,8,,Regular,Duct install AHU-1
+2026-07-09,Dave Wilson,Foreman,01-100,8,,Regular,Underground tie-in
+2026-07-10,Rick Adams,Journeyman Sprinkler,03-100,8,,Regular,FP branch lines
+2026-07-10,Rick Adams,Journeyman Sprinkler,03-100,4,,Double-time,Sunday callout

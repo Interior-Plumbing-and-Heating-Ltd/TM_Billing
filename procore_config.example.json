@@ -1,0 +1,5 @@
+{
+  "_comment": "NON-SECRET settings only. Copy to data/procore_config.json. Put credentials in the PROCORE_CLIENT_ID / PROCORE_CLIENT_SECRET environment variables (NOT here) — the data/ folder syncs to OneDrive/SharePoint. See PROCORE_SETUP.md.",
+  "base": "https://api.procore.com",
+  "company_id": "562949953425663"
+}

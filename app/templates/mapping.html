@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% set tab='mapping' %}
+{% block body %}
+{% include "_tabs.html" %}
+<h1>SOV &amp; Phase-code mapping</h1>
+<p class="sub">Map cost/phase codes to Schedule-of-Values lines. A mapping can be scoped to a cost category,
+  so one phase can bill to different SOV lines by category (e.g. Sprinkler <span class="tag">M</span>→Material,
+  <span class="tag">L</span>→Install). Split a phase across SOV lines with multiple rows and allocation %.</p>
+
+<div class="card" style="max-width:820px">
+  <h3>Import SOV &amp; phase mapping from a T&amp;M Budget workbook</h3>
+  <p class="small muted">Reads the <strong>SOV For Submittal</strong> and <strong>Phase Code Detail</strong> tabs
+    (Job Set Up workbook). Loads SOV lines, phase codes with budgets, and the category-aware phase→SOV mapping.
+    <strong>Replace</strong> clears the project's existing SOV/phases/mapping first.</p>
+  <form method="post" action="/project/{{p.id}}/import/jobsetup" enctype="multipart/form-data">
+    <div class="row">
+      <div style="flex:2"><label>T&amp;M Budget workbook (.xlsm / .xlsx)</label>
+        <input type="file" name="file" accept=".xlsx,.xlsm" required></div>
+      <div style="max-width:150px"><label>Mode</label>
+        <select name="replace"><option value="1">Replace</option><option value="">Add to existing</option></select></div>
+    </div>
+    <div class="row">
+      <div style="max-width:200px"><label>Default billing type</label>
+        <select name="default_billing_type"><option value="TM">All T&amp;M</option><option value="LS">All Lump Sum</option></select></div>
+      <div style="flex:2"><label>T&amp;M phase codes (optional)</label>
+        <input name="tm_codes" placeholder="e.g. 21100, 22450, 03  → these are T&amp;M, the rest Lump Sum"></div>
+    </div>
+    <p class="small muted">For a mixed job, list the T&amp;M cost codes (or code prefixes) — those come in as T&amp;M, everything else as Lump Sum. Leave blank to use the default. You can also flip any phase below.</p>
+    <div class="mt"><button class="btn warn">Import job setup</button></div>
+  </form>
+</div>
+
+{% if unmapped %}
+<div class="warnbox">Not mapped to an SOV line (fine if intentional — some jobs don't map every code; unmapped costs simply won't roll up to a T&amp;M bill): {% for u in unmapped %}<strong>{{u.code}}</strong>{{ ", " if not loop.last }}{% endfor %}.</div>
+{% endif %}
+
+<h2 id="mappings">Phase → SOV mappings</h2>
+<div class="tbl-wrap">
+<table>
+  <thead><tr><th>Phase code</th><th>Description</th><th>Cat</th><th>SOV line</th><th class="n">Allocation %</th><th></th></tr></thead>
+  <tbody>
+  {% for r in map_rows %}
+    <tr>
+      <td><strong>{{r.phase.code if r.phase}}</strong></td>
+      <td class="small">{{r.phase.description if r.phase}}</td>
+      <td>{% if r.m.cost_category %}<span class="tag">{{r.m.cost_category}}</span>{% else %}<span class="muted small">all</span>{% endif %}</td>
+      <td>{{r.sov.sov_number if r.sov}} — {{r.sov.description if r.sov}}</td>
+      <td class="n">{{r.m.allocation_pct}}%
+        {% set tot = alloc_by_phase[r.m.phase_code_id] %}
+        {% if tot != 100 %}<span class="neg small">(phase total {{tot}}%)</span>{% endif %}
+      </td>
+      <td><form class="inline" method="post" action="/project/{{p.id}}/map/{{r.m.id}}/delete">
+        <button class="btn sm danger">✕</button></form></td>
+    </tr>
+  {% else %}<tr><td colspan="5" class="muted">No mappings yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+
+<div class="card mt" style="max-width:720px">
+  <h3>Add mapping</h3>
+  <form method="post" action="/project/{{p.id}}/map/add">
+    <div class="row">
+      <div><label>Phase code</label>
+        <select name="phase_code_id" required>
+          {% for ph in phases %}<option value="{{ph.id}}">{{ph.code}} — {{ph.description}}</option>{% endfor %}
+        </select></div>
+      <div><label>SOV line</label>
+        <select name="sov_item_id" required>
+          {% for s in sovs %}<option value="{{s.id}}">{{s.sov_number}} — {{s.description}}</option>{% endfor %}
+        </select></div>
+      <div style="max-width:120px"><label>Category</label>
+        <select name="cost_category"><option value="">all</option>
+          {% for k,v in cats.items() %}<option value="{{k}}">{{k}} — {{v}}</option>{% endfor %}
+        </select></div>
+      <div style="max-width:110px"><label>Allocation %</label><input name="allocation_pct" type="number" step="0.01" value="100"></div>
+    </div>
+    <div class="mt"><button class="btn">Add mapping</button></div>
+  </form>
+</div>
+
+<div class="grid g2 mt">
+  <div class="card">
+    <h3>Schedule of Values</h3>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>#</th><th>Description</th><th class="n">Scheduled value</th></tr></thead>
+      <tbody>{% for s in sovs %}<tr><td>{{s.sov_number}}</td><td>{{s.description}}</td><td class="n">{{s.scheduled_value|money}}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">No SOV lines.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <details class="mt"><summary>Add SOV line</summary>
+      <form method="post" action="/project/{{p.id}}/sov/add">
+        <div class="row"><div><label>#</label><input name="sov_number" required></div>
+          <div style="flex:2"><label>Description</label><input name="description"></div></div>
+        <div class="row"><div><label>Scheduled value</label><input name="scheduled_value" type="number" step="0.01" value="0"></div>
+          <div><label>Sort</label><input name="sort_order" type="number" value="0"></div></div>
+        <div class="mt"><button class="btn sm">Add SOV line</button></div>
+      </form>
+    </details>
+  </div>
+
+  <div class="card" id="phasecodes">
+    <h3>Phase / cost codes</h3>
+    <div class="mt" style="margin-bottom:8px">
+      <form class="inline" method="post" action="/project/{{p.id}}/import/procore_phases"
+            title="Pull the project's cost-code list straight from Procore">
+        <button class="btn sm">⤓ Import phase codes from Procore</button></form>
+      {% if not p.procore_project_id %}<span class="small muted">— set this project's Procore ID on the <a href="/procore">Connect Procore</a> page first</span>{% endif %}
+    </div>
+    <div class="mt" style="margin-bottom:8px">
+      <span class="small muted">Bulk:</span>
+      <form class="inline" method="post" action="/project/{{p.id}}/phases/billing_type_bulk"><input type="hidden" name="value" value="TM"><button class="btn sm ghost">All T&amp;M</button></form>
+      <form class="inline" method="post" action="/project/{{p.id}}/phases/billing_type_bulk"><input type="hidden" name="value" value="LS"><button class="btn sm ghost">All Lump Sum</button></form>
+    </div>
+    <p class="small muted">Use <b>Map to SOV</b> to point a whole phase at one SOV line (saves instantly). Leave it <b>— not mapped —</b> where you don't bill that code to an SOV. Need to split a phase across lines or map by category? Use the <a href="#mappings">Phase → SOV mappings</a> table above.</p>
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Code</th><th>Description</th><th>Cat</th><th style="min-width:210px">Map to SOV</th><th class="n">Budget</th><th>Type</th><th>Billable</th></tr></thead>
+      <tbody>{% for ph in phases %}<tr style="{{'opacity:.55' if not ph.billable}}">
+        <td>{{ph.code}}</td><td class="small">{{ph.description}}</td>
+        <td><span class="tag">{{ph.cost_category}}</span></td>
+        <td>{% set q = quick_map[ph.id] %}{% if q.custom %}<a class="tag" href="#mappings" title="This phase has a split or category-specific mapping — edit it in the mappings table above">⋔ split ({{q.n}})</a>{% else %}<form class="inline" method="post" action="/project/{{p.id}}/phase/{{ph.id}}/map_quick"><select name="sov_item_id" onchange="this.form.submit()" style="max-width:230px" {{'disabled' if not sovs}}><option value="">— not mapped —</option>{% for s in sovs %}<option value="{{s.id}}" {{'selected' if q.sov_id==s.id}}>{{s.sov_number}} — {{s.description|truncate(36)}}</option>{% endfor %}</select></form>{% endif %}</td>
+        <td class="n">{{ph.budget_cost|money}}</td>
+        <td><form class="inline" method="post" action="/project/{{p.id}}/phase/{{ph.id}}/billing_type">
+          <button class="btn sm {{'ghost' if ph.billing_type=='TM' else 'warn'}}" title="click to flip">{{'T&M' if ph.billing_type=='TM' else 'Lump Sum'}}</button></form></td>
+        <td><form class="inline" method="post" action="/project/{{p.id}}/phase/{{ph.id}}/billable">
+          <button class="btn sm {{'ghost' if ph.billable else 'warn'}}">{{'Yes' if ph.billable else 'No'}}</button></form></td></tr>
+      {% else %}<tr><td colspan="7" class="muted">No phase codes.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="small muted"><b>Lump Sum</b> phases stay off the LME/T&amp;M billing (invoiced via your progress billing) but their cost is still tracked for job costing. <b>Non-billable</b> = tracked, never billed at all.</p>
+    <details class="mt"><summary>Add phase code</summary>
+      <form method="post" action="/project/{{p.id}}/phase/add">
+        <div class="row"><div><label>Code</label><input name="code" required></div>
+          <div style="flex:2"><label>Description</label><input name="description"></div>
+          <div style="max-width:90px"><label>Cat</label>
+            <select name="cost_category">{% for k,v in cats.items() %}<option value="{{k}}">{{k}}</option>{% endfor %}</select></div>
+          <div style="max-width:120px"><label>Type</label>
+            <select name="billing_type"><option value="TM">T&amp;M</option><option value="LS">Lump Sum</option></select></div></div>
+        <div class="row"><div><label>Budget hours</label><input name="budget_hours" type="number" step="0.1" value="0"></div>
+          <div><label>Budget cost</label><input name="budget_cost" type="number" step="0.01" value="0"></div></div>
+        <div class="mt"><button class="btn sm">Add phase</button></div>
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+<div class="crumb"><a href="/">Dashboard</a> &nbsp;/&nbsp; {{p.number}} — {{p.name}}</div>
+<div class="tabs">
+  <a href="/project/{{p.id}}" class="{{'on' if tab=='overview' else ''}}">Overview</a>
+  <a href="/project/{{p.id}}/workflow" class="{{'on' if tab=='workflow' else ''}}">Workflow</a>
+  <a href="/project/{{p.id}}/summary" class="{{'on' if tab=='summary' else ''}}">Master Summary</a>
+  <a href="/project/{{p.id}}/import" class="{{'on' if tab=='import' else ''}}">Import</a>
+  <a href="/project/{{p.id}}/mapping" class="{{'on' if tab=='mapping' else ''}}">SOV / Phase Map</a>
+  <a href="/project/{{p.id}}/billing" class="{{'on' if tab=='billing' else ''}}">T&amp;M Billing</a>
+  <a href="/project/{{p.id}}/clientinvoices" class="{{'on' if tab=='clientinv' else ''}}">Client Invoices</a>
+  <a href="/project/{{p.id}}/invoices" class="{{'on' if tab=='invoices' else ''}}">Vendor Invoices</a>
+  <a href="/project/{{p.id}}/budget" class="{{'on' if tab=='budget' else ''}}">Budget &amp; Projections</a>
+  <a href="/project/{{p.id}}/reconcile" class="{{'on' if tab=='reconcile' else ''}}">Labour Reconcile</a>
+  <a href="/project/{{p.id}}/entries" class="{{'on' if tab=='entries' else ''}}">Cost Entries</a>
+  <a href="/project/{{p.id}}/dailylogs" class="{{'on' if tab=='dailylogs' else ''}}">Daily Logs</a>
+  <a href="/project/{{p.id}}/rates" class="{{'on' if tab=='rates' else ''}}">Rates &amp; Markup</a>
+</div>

@@ -1,0 +1,114 @@
+# IPH T&M Material Billing
+
+A standalone local web app for building **Time & Material billing packages** for IPH projects.
+It captures time, equipment, materials, and daily logs from **Procore** and **Excel/CSV exports**
+(Spectrum, Kojo, BuildCentrix), maps **phase / cost codes → Schedule-of-Values (SOV) lines**,
+applies **cost + markup**, and tracks **budget vs forecast** with a PM projected-cost module.
+
+> **DRAFT / internal tool.** All billing amounts, rates, and markup are drafts and require PM and
+> accounting review before anything goes to a GC. Rates and margins are confidential.
+
+---
+
+## Quick start (Windows)
+
+```powershell
+cd "$env:USERPROFILE\OneDrive - Interior Plumbing & Heating LTD\Claude\TM_Billing"
+.\setup.ps1     # one time: creates a local venv, installs deps, seeds a demo project
+.\run.ps1       # starts the app
+```
+
+Then open **http://127.0.0.1:8770** in your browser.
+
+`setup.ps1` puts the Python virtual environment in `%USERPROFILE%\tm-billing-venv` — **outside**
+OneDrive on purpose, so thousands of package files don't sync. Only the app + the SQLite database sync.
+
+---
+
+## What it does
+
+| Area | Tab | Notes |
+|---|---|---|
+| **Capture** | Import | Drop in Excel/CSV exports, or pull live from Procore (timecards, equipment, daily logs). Re-importing the same file is safe — duplicates are skipped. |
+| **Map** | SOV / Phase Map | Map each phase/cost code to one or more SOV lines with allocation %. Splits supported (e.g. equipment 50/50 across two SOV lines). Flags unmapped phases. |
+| **Bill** | T&M Billing | Cost → markup → billed, rolled up by category and by SOV line. Filter by date or ticket. Export CSV. Build **T&M ticket packages** that auto-pull the period's entries + daily logs. |
+| **Track** | Budget & Projections | Budget vs cost-to-date vs committed vs ETC → forecast at completion and variance, per phase. |
+| **Project** | Budget & Projections | PMs enter estimate-to-complete or % complete per phase; the forecast and variance update. |
+| **Rates** | Rate Sets | Charge-out rates + markups loaded from IPH rate-builder workbooks, per client/division/year. Each project bills under a rate set. |
+
+### How "billed" is calculated
+- **Labour** → `hours × class charge-out rate` for the entry's rate type (Regular / Overtime / Double-time / Blended). Class names are matched loosely, so a Procore "Journeyman Plumber" bills at the "Journeyman" rate.
+- **Equipment** → `days × daily charge-out rate` (Procore hours are converted to days at the rate set's equipment hours/day, e.g. 10).
+- **Material / Subcontract / Other** → `cost × (1 + category markup %)`.
+- Anything with no matching charge-out rate falls back to `cost × (1 + markup)`.
+- Imports with no cost rate look up the loaded cost from the project's rate set.
+
+### Rate sets (from your rate-builder workbooks)
+Rates live in a **rate set** — a named collection of labour/equipment charge-out rates + markups tied to a client/division/year. A project bills under one rate set; the **default** set is the fallback. Import a rate set on the **Rate Sets** tab by uploading:
+- a **labour** workbook — either the **HVC "IPH Mechanical Letterhead"** layout *or* the **RATE BUILDER 2026 "Client Rate Sheet"** layout (auto-detected); and/or
+- the **IPH Equipment Rate Template** ("Schedule of Rates": daily/weekly/4-week by asset).
+
+Re-importing with the same rate-set name refreshes it in place, so the yearly rate roll is a re-import — no re-keying. Two sets ship seeded: **HVC Industrial 2026** (Cantex) and **Vancouver DC 2026** (Lougheed Data Centre / TNIS — the first live job). Source workbooks are in `rate_sheets/`.
+
+---
+
+## Data sources & column mapping
+
+Each import source has a configurable column map. Header names are matched **case-insensitively**,
+and you can add new header variants **without touching code** by editing `data/column_maps.json`
+(falls back to the built-in defaults in `app/ingest/column_maps.py`).
+
+Built-in sources: `procore_time`, `procore_equipment`, `procore_dailylog`, `spectrum`, `kojo`,
+`buildcentrix`, `generic`. Sample files for each are in `samples/`.
+
+## Live Procore pull (optional — hybrid mode)
+
+The app is fully usable in manual drop-in mode with no Procore setup. To enable live pull:
+
+1. Copy `procore_config.example.json` → `data/procore_config.json` and fill in your Procore
+   **data-connection** app credentials (client id/secret, company id), or set env vars
+   `PROCORE_CLIENT_ID` / `PROCORE_CLIENT_SECRET` / `PROCORE_COMPANY_ID`.
+2. Set the project's **Procore project id** (on the New Project form).
+3. On the Import tab, click **Pull from Procore**.
+
+> Field mappings in `app/ingest/procore_api.py` mirror Procore v1.0 payloads — verify against your
+> tenant's actual responses on first run. Never commit real credentials.
+
+---
+
+## Architecture
+
+```
+app/
+  main.py            FastAPI routes + server-rendered UI
+  models.py          SQLAlchemy data model (SQLite)
+  database.py        engine / session
+  billing.py         cost → markup → billed, phase→SOV rollup
+  budget.py          budget vs forecast, PM projections
+  seed.py            reference data + demo project + sample import
+  ingest/
+    readers.py       CSV/XLSX reader + tolerant date/number parsing
+    column_maps.py   configurable per-source column mappings
+    importers.py     file → CostEntry/DailyLog, dedupe + audit batch
+    procore_api.py   live Procore pull (OAuth client-credentials)
+    rate_builder.py  load IPH rate-builder workbooks into a RateSet (2 layouts)
+  templates/  static/   UI
+data/                SQLite db (tmbilling.db), uploads, config  ← synced
+rate_sheets/         source rate-builder workbooks (labour + equipment)
+samples/             sample export files, one per source
+```
+
+Stack: Python 3.14, FastAPI, SQLAlchemy 2 / SQLite, Jinja2, openpyxl, httpx.
+
+---
+
+## Notes & limitations
+
+- **Concurrency:** SQLite over OneDrive is single-writer. For shared use, run the app on **one host**
+  machine and have other PMs browse to `http://<that-host>:8770`, rather than each running their own
+  copy against the synced DB file at the same time. (A move to Postgres/SQL Server is a small change —
+  only `database.py` needs to point at a different engine URL.)
+- **Not accounting of record.** This produces T&M billing drafts and cost projections. Spectrum remains
+  the system of record; the roadmap (see `Finance/SPECTRUM/Spectrum-MCP-Project-Brief.md`) is to push
+  approved figures back to Spectrum (SOV import, pre-time cards, job cost projections).
+- Reseed / reset the demo project: `python -m app.seed --reset`.
