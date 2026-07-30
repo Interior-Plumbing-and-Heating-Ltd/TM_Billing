@@ -2,7 +2,7 @@
 ' in the default browser. Safe to double-click any time (a second server instance
 ' just exits if one is already running).
 Set sh = CreateObject("WScript.Shell")
-appdir = "C:\Users\jhole\OneDrive - Interior Plumbing & Heating LTD\Claude\TM_Billing"
+appdir = "C:\Users\bmboja\Documents\TM_Billing"
 sh.CurrentDirectory = appdir
 py = sh.ExpandEnvironmentStrings("%USERPROFILE%") & "\tm-billing-venv\Scripts\python.exe"
 ' start the server hidden (harmless no-op if it's already up)

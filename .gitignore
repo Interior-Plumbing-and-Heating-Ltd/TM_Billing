@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+tm-billing-venv/
 
 # Runtime + confidential DATA — lives on the server, NEVER in version control.
 # (The database holds all costs/margins/rates; source rate workbooks are confidential.)
@@ -16,6 +17,12 @@ job_setups/
 # Secrets
 **/procore_creds.json
 procore_config.json
+.env
+.env.*
+
+# IDE
+.vscode/
+.idea/
 
 # OS / editor cruft
 Thumbs.db
