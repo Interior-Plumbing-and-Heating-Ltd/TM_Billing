@@ -1734,3 +1734,57 @@ def manpower_override(entity: str = Form(...), path: str = Form(""),
         return _mp_back("Unknown entity")
     rp.set_override(entity, path)
     return _mp_back(f"{entity} endpoint " + ("set" if path.strip() else "cleared"))
+
+
+@app.get("/manpower/unassigned", response_class=HTMLResponse)
+def manpower_unassigned(request: Request, start: str = "", end: str = "",
+                        min_gap: str = "", db: Session = Depends(get_db)):
+    """Who isn't on anything, and the quick-assign form that fixes it."""
+    s, e, f = _mp_filters(start, end, "", "", "", "", "")
+    gap = _pint(min_gap) or 3
+    u = MP.unassigned(db, s, e, min_gap=gap)
+    pool = MP.people_pool(db)
+    projects = (db.query(Project).filter(Project.status != "Archived")
+                .order_by(Project.number).all())
+    return render("manpower_unassigned.html", request, u=u, f=f, min_gap=gap,
+                  pool=pool, pool_size=len(pool), projects=projects,
+                  requests=MP.open_requests(db, s, e),
+                  default_start=max(s, date.today()).isoformat(),
+                  qs=_mp_query(f) + f"&min_gap={gap}")
+
+
+@app.post("/manpower/assign")
+def manpower_assign(people: list[str] = Form([]), start: str = Form(""), end: str = Form(""),
+                    duration: str = Form(""), unit: str = Form("weeks"),
+                    request_id: str = Form(""), project_id: str = Form(""),
+                    job_title: str = Form(""), hours_per_day: str = Form("8"),
+                    percent_allocation: str = Form("100"), work_days: str = Form("1111100"),
+                    comment: str = Form(""), back: str = Form("/manpower/unassigned"),
+                    db: Session = Depends(get_db)):
+    """Assign people to an open request or straight onto a job.
+
+    Stages the new rows for the reviewed push — nothing is sent to Procore here.
+    """
+    res = MP.quick_assign(
+        db, people=people, start=_pdate(start), end=_pdate(end),
+        duration=_pfloat(duration, 0.0), unit=unit or "weeks",
+        request_id=_pint(request_id), project_id=_pint(project_id),
+        job_title=job_title.strip(), hours_per_day=_pfloat(hours_per_day, 8.0),
+        percent_allocation=_pfloat(percent_allocation, 100.0),
+        work_days=work_days if len(work_days or "") == 7 else "1111100",
+        comment=comment.strip(), created_by="web",
+    )
+    made = res["created"]
+    if not made:
+        return _mp_back("Nothing assigned — " + "; ".join(res["problems"]), back)
+    who = ", ".join(a.person_name for a in made[:4]) + (" …" if len(made) > 4 else "")
+    span = f"{made[0].start_date} to {made[0].end_date or 'open-ended'}"
+    msg = f"Assigned {who} — {made[0].job_label}, {span}"
+    r = res.get("request")
+    if r:
+        msg += (" · request filled" if r["filled"]
+                else f" · request still needs {r['still_needed']}")
+    if res["problems"]:
+        msg += " — note: " + "; ".join(res["problems"])
+    msg += f". {len(made)} row(s) staged — review and push when ready."
+    return _mp_back(msg, back)

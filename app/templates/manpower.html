@@ -11,6 +11,9 @@
   <div class="card kpi"><span class="l">Unfilled requests</span>
     <span class="v {{'neg' if s.unfilled}}">{{s.unfilled}}</span>
     <span class="small muted">{{s.unfilled_workers}} bodies still to find</span></div>
+  <div class="card kpi"><span class="l">Unassigned people</span>
+    <a href="/manpower/unassigned?{{qs}}" class="v {{'neg' if s.unassigned_people}}">{{s.unassigned_people}}</a>
+    <span class="small muted">nobody's booked them — assign them</span></div>
   <div class="card kpi"><span class="l">Double-booked</span>
     <span class="v {{'neg' if s.over_allocated}}">{{s.over_allocated|length}}</span>
     <span class="small muted">{{ s.over_allocated[:3]|join(', ') or 'nobody over a full week' }}</span></div>
