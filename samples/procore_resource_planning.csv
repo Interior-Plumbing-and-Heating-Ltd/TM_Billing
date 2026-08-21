@@ -1,0 +1,9 @@
+ID,Type,Project Number,Project,Person,Job Title,Group,Status,Start Date,End Date,Hours Per Day,Percent Allocation,Quantity,Notes
+rp-1001,Assignment,25-118,Hillside Data Centre TI,Dave Klassen,Foreman,Plumbing,Confirmed,2026-09-07,2026-10-16,8,100,1,Level 1-2 rough-in supervision
+rp-1002,Assignment,25-118,Hillside Data Centre TI,Sarah Whitfield,Journeyman Plumber,Plumbing,Confirmed,2026-09-07,2026-11-06,10,100,1,6-10s during tie-in
+rp-1003,Assignment,25-118,Hillside Data Centre TI,Aaron Bex,Apprentice 3,Plumbing,Assigned,2026-09-21,2026-11-20,8,100,1,
+rp-1004,Assignment,25-092,Cantex HVC Plant Upgrade,Mike Trudeau,Journeyman Sheet Metal,HVAC,Assigned,2026-09-14,2026-10-23,8,50,1,Split with Hillside
+rp-1005,Assignment,25-092,Cantex HVC Plant Upgrade,Jen Okafor,Journeyman Sprinkler,Fire Protection,Confirmed,2026-09-07,2026-10-05,8,100,1,
+rp-2001,Request,25-118,Hillside Data Centre TI,,Journeyman Plumber,Plumbing,Requested,2026-09-17,2026-10-30,8,100,3,Rough-in level 2 - need 3 bodies
+rp-2002,Request,25-092,Cantex HVC Plant Upgrade,,Journeyman Sprinkler,Fire Protection,Requested,2026-10-12,2026-11-16,10,100,2,Overhead mains
+rp-2003,Request,25-118,Hillside Data Centre TI,,Apprentice 2,Plumbing,Pending,2026-10-05,2026-12-04,8,100,2,Awaiting PM approval

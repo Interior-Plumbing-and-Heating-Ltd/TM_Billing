@@ -372,3 +372,128 @@ class ClientInvoiceLine(Base):
     sov_item_id: Mapped[int | None] = mapped_column(ForeignKey("sov_items.id"), nullable=True)  # for void reversal
 
     invoice = relationship("ClientInvoice", back_populates="lines")
+
+
+# --------------------------------------------------------------------------- #
+# Resource Planning (Procore Workforce/Resource Planning) — assignments,
+# assignment requests, and the people who can fill them.
+#
+# This is forward-looking manpower: who is booked (or requested) on which job,
+# for which dates. It feeds the manpower-loading grid and the Excel round-trip
+# that pushes changes back to Procore. It is NOT cost — nothing here bills.
+# --------------------------------------------------------------------------- #
+ASSIGNMENT_KINDS = {"assignment": "Assignment", "request": "Request"}
+# Local push lifecycle for a row that a PM edited in Excel
+PUSH_STATES = {
+    "synced": "In sync with Procore",
+    "pending": "Edited locally — not yet pushed",
+    "pushed": "Pushed to Procore",
+    "error": "Push failed",
+    "local": "Local only — never pushed",
+}
+
+
+class ResourcePerson(Base):
+    """A person in Procore Resource Planning who can be assigned to a job.
+
+    Deliberately minimal personal data (BC PIPA): name, employee number, job
+    title, group and status — what manpower planning needs and nothing more.
+    No contact details, no pay, no performance data.
+    """
+    __tablename__ = "resource_people"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    external_id: Mapped[str] = mapped_column(String(120), default="", index=True)  # Procore person id
+    name: Mapped[str] = mapped_column(String(150), index=True)
+    employee_number: Mapped[str] = mapped_column(String(50), default="")
+    job_title: Mapped[str] = mapped_column(String(120), default="")   # Journeyman Plumber, Foreman …
+    trade_group: Mapped[str] = mapped_column(String(120), default="")  # Plumbing / HVAC / Sprinkler …
+    status: Mapped[str] = mapped_column(String(30), default="Active")
+    hours_per_day: Mapped[float] = mapped_column(Float, default=8.0)  # capacity basis for FTE
+    source: Mapped[str] = mapped_column(String(30), default="procore_rp")
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    assignments = relationship("Assignment", back_populates="person")
+
+
+class Assignment(Base):
+    """One Resource Planning row: an assignment (a named person booked to a job)
+    or a request (a needed body — a job title/trade with no name yet).
+
+    Project is stored twice on purpose: `project_id` links to a local T&M project
+    when one is mapped, and `procore_project_*` always carries what Procore
+    reported, so jobs that aren't set up locally still appear in the sheet.
+    """
+    __tablename__ = "assignments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12), default="assignment", index=True)
+    external_id: Mapped[str] = mapped_column(String(120), default="", index=True)  # Procore id ('' = local)
+
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), nullable=True, index=True)
+    procore_project_id: Mapped[str] = mapped_column(String(50), default="", index=True)
+    project_number: Mapped[str] = mapped_column(String(50), default="")
+    project_name: Mapped[str] = mapped_column(String(255), default="")
+
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("resource_people.id"), nullable=True, index=True)
+    person_external_id: Mapped[str] = mapped_column(String(120), default="")
+    person_name: Mapped[str] = mapped_column(String(150), default="", index=True)  # '' on an unfilled request
+    job_title: Mapped[str] = mapped_column(String(120), default="")
+    trade_group: Mapped[str] = mapped_column(String(120), default="")
+
+    status: Mapped[str] = mapped_column(String(40), default="", index=True)  # Procore status label
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    hours_per_day: Mapped[float] = mapped_column(Float, default=8.0)
+    percent_allocation: Mapped[float] = mapped_column(Float, default=100.0)
+    workers: Mapped[int] = mapped_column(Integer, default=1)   # a request can need N bodies
+    # Mon-Sun working-day pattern, '1'=works. Weekends off by default.
+    work_days: Mapped[str] = mapped_column(String(7), default="1111100")
+    notes: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(30), default="procore_rp")  # procore_rp / excel / manual
+
+    # --- round-trip / push tracking -------------------------------------- #
+    push_state: Mapped[str] = mapped_column(String(12), default="synced", index=True)
+    push_action: Mapped[str] = mapped_column(String(10), default="")   # create / update
+    push_diff: Mapped[str] = mapped_column(Text, default="")           # JSON {field: [old, new]}
+    push_error: Mapped[str] = mapped_column(Text, default="")
+    edited_by: Mapped[str] = mapped_column(String(120), default="")
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    project = relationship("Project")
+    person = relationship("ResourcePerson", back_populates="assignments")
+
+    @property
+    def label(self) -> str:
+        """Who this row is for — a name, or the requested trade/title."""
+        if self.person_name:
+            return self.person_name
+        want = self.job_title or self.trade_group or "Unspecified"
+        return f"(Request) {want}" + (f" ×{self.workers}" if self.workers > 1 else "")
+
+    @property
+    def job_label(self) -> str:
+        num = self.project_number or self.procore_project_id or ""
+        name = self.project_name or ""
+        return f"{num} — {name}".strip(" —") or "(Unassigned job)"
+
+
+class AssignmentPush(Base):
+    """Audit trail: one attempt to write one assignment/request to Procore.
+
+    Every push — including dry runs — lands here so there is a record of what
+    left the building, what Procore said, and who authorised it.
+    """
+    __tablename__ = "assignment_pushes"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assignment_id: Mapped[int | None] = mapped_column(ForeignKey("assignments.id"), nullable=True, index=True)
+    action: Mapped[str] = mapped_column(String(10), default="update")   # create / update
+    dry_run: Mapped[bool] = mapped_column(Boolean, default=True)
+    endpoint: Mapped[str] = mapped_column(String(255), default="")
+    payload: Mapped[str] = mapped_column(Text, default="")             # JSON sent (or that would be)
+    status: Mapped[str] = mapped_column(String(12), default="ok")      # ok / error / skipped
+    http_status: Mapped[int] = mapped_column(Integer, default=0)
+    response: Mapped[str] = mapped_column(Text, default="")            # trimmed response / error text
+    external_id: Mapped[str] = mapped_column(String(120), default="")  # id Procore returned on create
+    pushed_by: Mapped[str] = mapped_column(String(120), default="")
+    pushed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

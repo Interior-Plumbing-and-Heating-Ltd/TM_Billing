@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import mimetypes
 import re
 import shutil
@@ -22,19 +23,23 @@ from sqlalchemy.orm import Session
 from . import billing as B
 from . import budget as BUD
 from . import invoicing as INV
+from . import manpower as MP
+from . import manpower_xlsx as MX
 from . import sharepoint as sp
 from .database import SessionLocal, UPLOAD_DIR, get_db, init_db
 from .ingest import column_maps as cm
+from .ingest import assignment_sheet as asheet
 from .ingest import procore_api
+from .ingest import resource_planning as rp
 from .ingest.importers import import_file
 from .ingest import rate_builder
 from .ingest.job_setup import import_job_setup
 from .lem_pdf import build_lem_pdf, merge_package
 from .invoice_pdf import build_invoice_pdf
 from .models import (
-    Attachment, ClassAlias, ClientInvoice, ClientInvoiceLine, CostEntry, DailyLog, EquipmentRate,
-    ImportBatch, LaborRate, MarkupRule, PhaseCode, PhaseSOVMap, Project, Projection,
-    RateSet, SOVItem, TMTicket, COST_CATEGORIES, RATE_TYPES,
+    AssignmentPush, Attachment, ClassAlias, ClientInvoice, ClientInvoiceLine, CostEntry,
+    DailyLog, EquipmentRate, ImportBatch, LaborRate, MarkupRule, PhaseCode, PhaseSOVMap,
+    Project, Projection, RateSet, SOVItem, TMTicket, COST_CATEGORIES, RATE_TYPES,
 )
 
 ATTACH_DIR = UPLOAD_DIR / "attachments"
@@ -1528,3 +1533,204 @@ def set_project_rateset(pid: int, rate_set_id: str = Form(""), db: Session = Dep
         p.rate_set_id = int(rate_set_id) if rate_set_id else None
         db.commit()
     return RedirectResponse(f"/project/{pid}?msg=Rate+set+updated", status_code=303)
+
+
+# --------------------------------------------------------------------------- #
+# Manpower & Resource Planning
+#
+# Company-level, not per-project: assignments and requests live across all jobs,
+# and the point is to see one person's commitments across several of them.
+# Round trip: Procore -> here -> Excel -> here (staged) -> review -> Procore.
+# --------------------------------------------------------------------------- #
+MANPOWER_DIR = UPLOAD_DIR / "manpower"
+MANPOWER_DIR.mkdir(exist_ok=True)
+
+
+def _mp_filters(start: str, end: str, kind: str, person: str, job: str, trade: str,
+                unfilled: str) -> tuple[date, date, dict]:
+    """Resolve the manpower filter set, defaulting to the planning window."""
+    d_start, d_end = rp.default_window()
+    s = _pdate(start) or d_start
+    e = _pdate(end) or d_end
+    if e < s:
+        s, e = e, s
+    f = {"start": s.isoformat(), "end": e.isoformat(), "kind": kind or "",
+         "person": person or "", "job": job or "", "trade": trade or "",
+         "unfilled": bool(unfilled)}
+    return s, e, f
+
+
+def _mp_query(f: dict) -> str:
+    """The filter set as a query string, so the workbook link matches the view."""
+    parts = []
+    for k, v in f.items():
+        if not v:
+            continue
+        parts.append(f"{k}=" + quote_plus("1" if v is True else str(v)))
+    return "&".join(parts)
+
+
+def _mp_build(db, s: date, e: date, f: dict) -> dict:
+    return MP.build(db, s, e, kind=f["kind"], person=f["person"], job=f["job"],
+                    trade=f["trade"], unfilled_only=f["unfilled"])
+
+
+def _mp_back(msg: str, dest: str = "/manpower"):
+    return RedirectResponse(f"{dest}?msg={quote_plus(msg[:400])}", status_code=303)
+
+
+@app.get("/manpower", response_class=HTMLResponse)
+def manpower_page(request: Request, start: str = "", end: str = "", kind: str = "",
+                  person: str = "", job: str = "", trade: str = "", unfilled: str = "",
+                  db: Session = Depends(get_db)):
+    s, e, f = _mp_filters(start, end, kind, person, job, trade, unfilled)
+    data = _mp_build(db, s, e, f)
+    return render("manpower.html", request, rp=rp.status(), f=f, qs=_mp_query(f),
+                  s=data["summary"], **data)
+
+
+@app.get("/manpower/workbook")
+def manpower_workbook(start: str = "", end: str = "", kind: str = "", person: str = "",
+                      job: str = "", trade: str = "", unfilled: str = "",
+                      db: Session = Depends(get_db)):
+    """Build and download the manpower workbook for the current filter."""
+    s, e, f = _mp_filters(start, end, kind, person, job, trade, unfilled)
+    data = _mp_build(db, s, e, f)
+    scope = ", ".join(f"{k}: {v}" for k, v in f.items()
+                      if v and k not in ("start", "end")) or "All jobs, all people"
+    name = MX.default_filename(s, e)
+    path = MX.build_workbook(db, data, MANPOWER_DIR / name, scope=scope)
+    return FileResponse(str(path), filename=name,
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.post("/manpower/pull")
+def manpower_pull(start: str = Form(""), end: str = Form(""), with_people: str = Form(""),
+                  db: Session = Depends(get_db)):
+    d_start, d_end = rp.default_window()
+    try:
+        c = rp.pull(db, _pdate(start) or d_start, _pdate(end) or d_end,
+                    with_people=bool(with_people))
+    except (procore_api.ProcoreNotConfigured, rp.NotDiscovered) as ex:
+        return _mp_back(str(ex))
+    except Exception as ex:  # noqa: BLE001 — show the reason, don't 500 the page
+        return _mp_back(f"Pull failed — {type(ex).__name__}: {ex}")
+    msg = (f"Pulled {c['assignments']} assignment(s), {c['requests']} request(s), "
+           f"{c['updated']} updated, {c['people']} new people")
+    if c["held"]:
+        msg += f" — {c['held']} row(s) held back: they have unpushed local edits"
+    if c["errors"]:
+        msg += " — " + "; ".join(c["errors"])
+    return _mp_back(msg)
+
+
+def _save_upload(file: UploadFile, prefix: str) -> Path:
+    dest = MANPOWER_DIR / f"{prefix}_{datetime.now():%Y%m%d_%H%M%S}_{Path(file.filename).name}"
+    with open(dest, "wb") as out:
+        shutil.copyfileobj(file.file, out)
+    return dest
+
+
+@app.post("/manpower/import")
+def manpower_import(file: UploadFile = None, default_kind: str = Form("assignment"),
+                    db: Session = Depends(get_db)):
+    """Drop in a Procore Resource Planning list export — no API access needed."""
+    if not file or not file.filename:
+        return _mp_back("Choose a file first")
+    try:
+        batch = asheet.import_export(db, _save_upload(file, "export"), imported_by="web",
+                                     default_kind=default_kind or "assignment")
+    except Exception as ex:  # noqa: BLE001
+        return _mp_back(f"Import failed — {type(ex).__name__}: {ex}")
+    return _mp_back(batch.notes)
+
+
+@app.post("/manpower/upload")
+def manpower_upload(file: UploadFile = None, db: Session = Depends(get_db)):
+    """Read back an edited manpower workbook and stage what changed."""
+    if not file or not file.filename:
+        return _mp_back("Choose a file first")
+    try:
+        res = asheet.import_roundtrip(db, _save_upload(file, "roundtrip"), imported_by="web")
+    except Exception as ex:  # noqa: BLE001
+        return _mp_back(f"Could not read that workbook — {type(ex).__name__}: {ex}")
+    msg = (f"Staged {len(res['updates'])} change(s) and {len(res['creates'])} new row(s); "
+           f"{res['unchanged']} unchanged")
+    if res["skipped"]:
+        msg += f", {res['skipped']} skipped"
+    if res["problems"]:
+        msg += " — " + "; ".join(res["problems"][:4])
+    if not (res["updates"] or res["creates"]):
+        return _mp_back(msg)
+    return _mp_back(msg, "/manpower/review")
+
+
+@app.get("/manpower/review", response_class=HTMLResponse)
+def manpower_review(request: Request, db: Session = Depends(get_db)):
+    """The change set, before anything is sent. Read-only — writes no audit rows."""
+    items = rp.preview(db)
+    for it in items:
+        it["payload_json"] = json.dumps(it["payload"], default=str)
+    history = db.query(AssignmentPush).order_by(AssignmentPush.pushed_at.desc()).limit(25).all()
+    return render("manpower_review.html", request,
+                  items=[i for i in items if i["ok"]],
+                  blocked=[i for i in items if not i["ok"]],
+                  unverified=any(i["unverified_endpoint"] for i in items),
+                  history=history)
+
+
+@app.post("/manpower/push")
+def manpower_push(ids: list[str] = Form([]), confirm: str = Form(""),
+                  db: Session = Depends(get_db)):
+    """Send the confirmed change set to Procore. Requires an explicit tick."""
+    if not confirm:
+        return _mp_back("Tick the authorisation box to push", "/manpower/review")
+    picked = [int(i) for i in ids if str(i).strip().isdigit()]
+    if not picked:
+        return _mp_back("Nothing selected to push", "/manpower/review")
+    try:
+        res = rp.push(db, picked, dry_run=False, pushed_by="web")
+    except (procore_api.ProcoreNotConfigured, rp.NotDiscovered) as ex:
+        return _mp_back(f"Nothing sent — {ex}", "/manpower/review")
+    except Exception as ex:  # noqa: BLE001 — a failed push must not 500 the page
+        return _mp_back(f"Push failed — {type(ex).__name__}: {ex}", "/manpower/review")
+    msg = f"Pushed {res['ok']} of {res['attempted']} row(s) to Procore"
+    if res["failed"]:
+        fails = "; ".join(f"{i['who']}: {i['detail']}" for i in res["items"] if not i["ok"])
+        msg += f" — {res['failed']} failed: {fails}"
+    return _mp_back(msg, "/manpower/review")
+
+
+@app.post("/manpower/discard")
+def manpower_discard(confirm: str = Form(""), db: Session = Depends(get_db)):
+    """Undo the staged edits — revert changed fields, drop unsent new rows."""
+    if not confirm:
+        return _mp_back("Tick the box to discard", "/manpower/review")
+    r = rp.discard_staged(db)
+    return _mp_back(f"Reverted {r['reverted']} edit(s), removed {r['deleted']} unsent new row(s)")
+
+
+@app.post("/manpower/discover")
+def manpower_discover(db: Session = Depends(get_db)):
+    """Probe Procore for the Resource Planning endpoints this tenant serves."""
+    try:
+        r = rp.discover()
+    except procore_api.ProcoreNotConfigured as ex:
+        return _mp_back(str(ex))
+    except Exception as ex:  # noqa: BLE001
+        return _mp_back(f"Discovery failed — {type(ex).__name__}: {ex}")
+    msg = "Confirmed endpoints for: " + (", ".join(sorted(r["found"])) or "none")
+    if r["missing"]:
+        msg += (f" — no candidate answered for {', '.join(r['missing'])}. Paste the path from "
+                "Procore's Resource Planning API docs into the override box.")
+    return _mp_back(msg)
+
+
+@app.post("/manpower/override")
+def manpower_override(entity: str = Form(...), path: str = Form(""),
+                      db: Session = Depends(get_db)):
+    """Pin an endpoint path by hand — a confirmed path from Procore beats a probe."""
+    if entity not in rp.ENTITIES:
+        return _mp_back("Unknown entity")
+    rp.set_override(entity, path)
+    return _mp_back(f"{entity} endpoint " + ("set" if path.strip() else "cleared"))

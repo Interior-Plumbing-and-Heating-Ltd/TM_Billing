@@ -35,6 +35,7 @@ OneDrive on purpose, so thousands of package files don't sync. Only the app + th
 | **Track** | Budget & Projections | Budget vs cost-to-date vs committed vs ETC → forecast at completion and variance, per phase. |
 | **Project** | Budget & Projections | PMs enter estimate-to-complete or % complete per phase; the forecast and variance update. |
 | **Rates** | Rate Sets | Charge-out rates + markups loaded from IPH rate-builder workbooks, per client/division/year. Each project bills under a rate set. |
+| **Plan** | Manpower | Assignments and requests from **Procore Resource Planning**, across every job. Sort by person, by job, by trade; week-by-week manpower loading; double-bookings and unfilled requests flagged. Export a branded Excel workbook, plan in it, and push the changes back to Procore after a reviewed confirmation. See `RESOURCE_PLANNING.md`. |
 
 ### How "billed" is calculated
 - **Labour** → `hours × class charge-out rate` for the entry's rate type (Regular / Overtime / Double-time / Blended). Class names are matched loosely, so a Procore "Journeyman Plumber" bills at the "Journeyman" rate.
@@ -58,8 +59,9 @@ Each import source has a configurable column map. Header names are matched **cas
 and you can add new header variants **without touching code** by editing `data/column_maps.json`
 (falls back to the built-in defaults in `app/ingest/column_maps.py`).
 
-Built-in sources: `procore_time`, `procore_equipment`, `procore_dailylog`, `spectrum`, `kojo`,
-`buildcentrix`, `generic`. Sample files for each are in `samples/`.
+Built-in sources: `procore_time`, `procore_equipment`, `procore_dailylog`,
+`procore_resource_planning`, `spectrum`, `kojo`, `buildcentrix`, `generic`. Sample files for each
+are in `samples/`.
 
 ## Live Procore pull (optional — hybrid mode)
 
@@ -76,6 +78,27 @@ The app is fully usable in manual drop-in mode with no Procore setup. To enable 
 
 ---
 
+## Manpower planning (Procore Resource Planning)
+
+The **Manpower** tab is forward-looking crew planning, not cost: who is booked (or
+requested) on which job, week by week, across every job at once.
+
+- **Pull** assignments and requests from Procore Resource Planning — or drop in an
+  exported list, which needs no API access at all.
+- **See** the load by person (double-bookings flagged), by job, and by trade; plus
+  the unfilled requests that are really a find-a-body list.
+- **Export** a branded Excel workbook — Assignments, By Person, By Project,
+  Manpower Loading (bodies per week), Requests — that honours the page's filter.
+- **Plan in Excel**, upload the workbook back, review the exact change set
+  field-by-field, then confirm the push to Procore.
+
+The push never deletes anything in Procore, sends only the fields that actually
+changed, records every attempt in an audit table, and refuses to run against an
+unconfirmed endpoint. Full setup and the round-trip walkthrough:
+**`RESOURCE_PLANNING.md`**.
+
+---
+
 ## Architecture
 
 ```
@@ -85,12 +108,16 @@ app/
   database.py        engine / session
   billing.py         cost → markup → billed, phase→SOV rollup
   budget.py          budget vs forecast, PM projections
+  manpower.py        assignments → week-by-week loading (person / job / trade)
+  manpower_xlsx.py   the branded manpower workbook (and its Push-Back sheet)
   seed.py            reference data + demo project + sample import
   ingest/
     readers.py       CSV/XLSX reader + tolerant date/number parsing
     column_maps.py   configurable per-source column mappings
     importers.py     file → CostEntry/DailyLog, dedupe + audit batch
     procore_api.py   live Procore pull (OAuth client-credentials)
+    resource_planning.py  Procore Resource Planning read + guarded push-back
+    assignment_sheet.py   Procore export drop-in, and the workbook round-trip
     rate_builder.py  load IPH rate-builder workbooks into a RateSet (2 layouts)
   templates/  static/   UI
 data/                SQLite db (tmbilling.db), uploads, config  ← synced
