@@ -10,6 +10,16 @@ Regenerate them from the repo sources with:
 
     python tools/build_flo_connect.py
 
+## Already applied to the live app
+
+In the live Flo Connect tree (`…\Claude\TM_Billing`) these are already done:
+
+* `app/rp_models.py` and `app/rp_io.py` written
+* `app/templates/base.html` — the **Resource Planning** nav link added inside the
+  existing `'Company' in _ag` block
+
+So what remains there is the other nine files below and the one `main.py` line.
+
 ## Install
 
 Copy into the Flo Connect tree, preserving these paths:
@@ -27,7 +37,8 @@ Then **one line in `main.py`**, next to the other routers:
     app.include_router(resource_planning.router)
 
 …and a nav link in `app/templates/base.html`, inside the existing
-`{% if _ag is none or 'Company' in _ag %}` block:
+`{% if _ag is none or 'Company' in _ag %}` block, alongside Rate Sheets and
+Settings — the other company-level tools:
 
     <a href="/resource-planning">Resource Planning</a>
 
