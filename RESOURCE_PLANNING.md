@@ -123,7 +123,78 @@ have. That's what makes the loading curve honest.
 
 ---
 
-## 3. Changing the plan and pushing it back
+## 3. Saying what a job needs — crew needs → individual requests
+
+**Manpower → Crew needs**. Say it the way you'd say it out loud:
+
+> under 25-118 I need 3 plumbers from Sep 2, another 3 from Sep 9, plus
+> 4 pipefitters from Sep 9, and they all go to Dec 12
+
+That's three lines and ten bodies. Pick the job, set the finish date once (or a
+duration), then one line per need: how many, what trade, starting when. A
+per-line end date overrides the shared one.
+
+**Each body becomes its own request row.** Ten requests, `workers = 1` each — not
+one row saying "10 wanted". That's deliberate: a request is filled one person at
+a time on the assignments side, and a single row asking for ten can't be
+half-matched to a name. Every row carries the line it came from in its note
+(`Crew need 2: 3 × Journeyman Plumber from 2026-09-09`) so a batch stays
+identifiable.
+
+From there they behave like any other request: they show on the requests list and
+in the loading curve as bodies the job needs and hasn't got, and you fill them
+from **Unassigned → Quick assign**. Filling one marks it Filled and stops it
+loading the job, because the assignment created to fill it now carries that load.
+
+They are staged like everything else — review and confirm before anything reaches
+Procore.
+
+---
+
+## 4. Shifts and rotations (14/7)
+
+A working week is a Mon–Sun pattern. A **shift rotation** is not: 14-on/7-off is a
+21-day cycle that drifts through the week, so it gets its own mode.
+
+* Set **Shift → Rotation** on a crew need, or on a quick assign, and give days
+  on / days off.
+* The **cycle anchor** is the first day ON. Leave it blank to anchor on the start
+  date. **Staggering two crews is what the anchor is for**: give crew B an anchor
+  one shift later than crew A and they alternate instead of piling up. (With 14/7
+  each crew works two weeks in three, so two crews genuinely overlap some weeks —
+  that's the arithmetic, not a bug.)
+* Filling a rotation request **inherits** the rotation and its hours, so a body
+  put on a 14/7 12-hour shutdown crew works 14/7 12s without re-entering it.
+  Choosing a shift explicitly on the assign form overrides that.
+
+### Assigned but not working
+
+This is the part a weekly hours grid gets wrong. A hand on the off half of a
+rotation books no hours — which looks exactly like nobody having booked him. So
+the app separates two different ideas:
+
+| | Books hours | Available to send elsewhere |
+|---|---|---|
+| **On shift** | yes | no |
+| **Assigned but off** (rotation off) | no | **no** — he's committed |
+| **Free** | no | yes |
+
+Rotation-off days count as **committed** everywhere: a 14/7 crew never shows up
+on **Unassigned** offering seven spare days a cycle. The gaps table shows an
+**Off-shift** column beside the working days so the difference is visible rather
+than implied.
+
+**Manpower → Shift board** is the day-by-day view: ● working, ○ assigned but not
+working, · free, per person, with daily totals of who is on and who is resting.
+Hover a cell for the job. Rotation crews sort to the top.
+
+The workbook carries a **Shift** column on the Assignments and Requests sheets so
+the exported picture isn't misleading. The Push-Back sheet deliberately has no
+shift field — a round-trip therefore cannot lose or scramble a rotation.
+
+---
+
+## 5. Changing the plan and pushing it back
 
 1. Open the workbook's **Push-Back** sheet.
 2. Edit the white columns: Person, Job Title, Group, Status, Start, End, Hrs/Day,
@@ -164,7 +235,7 @@ untouched.
 
 ---
 
-## 4. Personal information
+## 6. Personal information
 
 The people table deliberately holds only what manpower planning needs: name,
 employee number, job title, group, status, and a daily-hours capacity. No contact
@@ -173,7 +244,7 @@ purpose requires). Don't widen it without a reason.
 
 ---
 
-## 5. Things to verify on first real use
+## 7. Things to verify on first real use
 
 - [ ] Endpoint discovery confirms at least `assignments` (and `requests`), or the
       paths are pasted in from Procore's docs.

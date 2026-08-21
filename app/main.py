@@ -9,7 +9,7 @@ import re
 import shutil
 import zipfile
 from urllib.parse import quote_plus
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, Request, UploadFile
@@ -37,9 +37,10 @@ from .ingest.job_setup import import_job_setup
 from .lem_pdf import build_lem_pdf, merge_package
 from .invoice_pdf import build_invoice_pdf
 from .models import (
-    AssignmentPush, Attachment, ClassAlias, ClientInvoice, ClientInvoiceLine, CostEntry,
+    Assignment, AssignmentPush, Attachment, ClassAlias, ClientInvoice, ClientInvoiceLine, CostEntry,
     DailyLog, EquipmentRate, ImportBatch, LaborRate, MarkupRule, PhaseCode, PhaseSOVMap,
-    Project, Projection, RateSet, SOVItem, TMTicket, COST_CATEGORIES, RATE_TYPES,
+    Project, Projection, RateSet, ResourcePerson, SOVItem, TMTicket,
+    COST_CATEGORIES, RATE_TYPES,
 )
 
 ATTACH_DIR = UPLOAD_DIR / "attachments"
@@ -1757,8 +1758,10 @@ def manpower_unassigned(request: Request, start: str = "", end: str = "",
 def manpower_assign(people: list[str] = Form([]), start: str = Form(""), end: str = Form(""),
                     duration: str = Form(""), unit: str = Form("weeks"),
                     request_id: str = Form(""), project_id: str = Form(""),
-                    job_title: str = Form(""), hours_per_day: str = Form("8"),
+                    job_title: str = Form(""), hours_per_day: str = Form(""),
                     percent_allocation: str = Form("100"), work_days: str = Form("1111100"),
+                    shift_mode: str = Form(""), rotation_on: str = Form("0"),
+                    rotation_off: str = Form("0"), rotation_anchor: str = Form(""),
                     comment: str = Form(""), back: str = Form("/manpower/unassigned"),
                     db: Session = Depends(get_db)):
     """Assign people to an open request or straight onto a job.
@@ -1769,9 +1772,13 @@ def manpower_assign(people: list[str] = Form([]), start: str = Form(""), end: st
         db, people=people, start=_pdate(start), end=_pdate(end),
         duration=_pfloat(duration, 0.0), unit=unit or "weeks",
         request_id=_pint(request_id), project_id=_pint(project_id),
-        job_title=job_title.strip(), hours_per_day=_pfloat(hours_per_day, 8.0),
+        job_title=job_title.strip(), hours_per_day=_pfloat(hours_per_day, 0.0),
         percent_allocation=_pfloat(percent_allocation, 100.0),
         work_days=work_days if len(work_days or "") == 7 else "1111100",
+        # Passed through as-is on purpose: "" means "inherit the request's shift",
+        # which is not the same as explicitly choosing a working week.
+        shift_mode=shift_mode, rotation_on=_pint(rotation_on) or 0,
+        rotation_off=_pint(rotation_off) or 0, rotation_anchor=_pdate(rotation_anchor),
         comment=comment.strip(), created_by="web",
     )
     made = res["created"]
@@ -1788,3 +1795,95 @@ def manpower_assign(people: list[str] = Form([]), start: str = Form(""), end: st
         msg += " — note: " + "; ".join(res["problems"])
     msg += f". {len(made)} row(s) staged — review and push when ready."
     return _mp_back(msg, back)
+
+
+# --------------------------------------------------------------------------- #
+# Crew needs -> individual requests, and the shift board
+# --------------------------------------------------------------------------- #
+def _titles_and_groups(db) -> tuple[list[str], list[str]]:
+    """Job titles and trade groups already in use, for the type-ahead lists."""
+    titles = {r[0] for r in db.query(Assignment.job_title).distinct() if r[0]}
+    titles |= {r[0] for r in db.query(ResourcePerson.job_title).distinct() if r[0]}
+    groups = {r[0] for r in db.query(Assignment.trade_group).distinct() if r[0]}
+    groups |= {r[0] for r in db.query(ResourcePerson.trade_group).distinct() if r[0]}
+    return sorted(titles), sorted(groups)
+
+
+@app.get("/manpower/needs", response_class=HTMLResponse)
+def manpower_needs(request: Request, project_id: str = "", db: Session = Depends(get_db)):
+    """The crew-need builder: say what a job needs, get individual requests."""
+    s, e = rp.default_window()
+    titles, groups = _titles_and_groups(db)
+    projects = (db.query(Project).filter(Project.status != "Archived")
+                .order_by(Project.number).all())
+    return render("manpower_needs.html", request, projects=projects, titles=titles,
+                  groups=groups, created=None, default_end="",
+                  request_project=_pint(project_id),
+                  requests=MP.open_requests(db, s, e), shift_of=MP.cycle_label)
+
+
+@app.post("/manpower/needs/create", response_class=HTMLResponse)
+def manpower_needs_create(request: Request, project_id: str = Form(""),
+                          count: list[str] = Form([]), job_title: list[str] = Form([]),
+                          trade_group: list[str] = Form([]), start: list[str] = Form([]),
+                          line_end: list[str] = Form([]), end: str = Form(""),
+                          duration: str = Form(""), unit: str = Form("weeks"),
+                          shift_mode: str = Form("week"), work_days: str = Form("1111100"),
+                          rotation_on: str = Form("0"), rotation_off: str = Form("0"),
+                          rotation_anchor: str = Form(""), hours_per_day: str = Form("8"),
+                          comment: str = Form(""), db: Session = Depends(get_db)):
+    """Explode the crew-need lines into one request row per body."""
+    hpd = _pfloat(hours_per_day, 8.0)
+    lines = []
+    for i in range(len(count)):
+        def at(seq, idx=i):
+            return seq[idx] if idx < len(seq) else ""
+        lines.append({
+            "count": at(count), "job_title": at(job_title), "trade_group": at(trade_group),
+            "start": _pdate(at(start)), "end": _pdate(at(line_end)), "hours_per_day": hpd,
+        })
+    res = MP.create_requests(
+        db, project_id=_pint(project_id), lines=lines, end=_pdate(end),
+        duration=_pfloat(duration, 0.0), unit=unit or "weeks",
+        work_days=work_days if len(work_days or "") == 7 else "1111100",
+        shift_mode=shift_mode or "week", rotation_on=_pint(rotation_on) or 0,
+        rotation_off=_pint(rotation_off) or 0, rotation_anchor=_pdate(rotation_anchor),
+        comment=comment.strip(), created_by="web",
+    )
+    if not res["created"]:
+        return _mp_back("Nothing created — " + "; ".join(res["problems"]), "/manpower/needs")
+    msg = f"Created {len(res['created'])} individual request(s) across {len(res['by_line'])} line(s)"
+    if res["problems"]:
+        msg += " — note: " + "; ".join(res["problems"])
+    msg += ". Staged — review and push when ready."
+
+    s, e = rp.default_window()
+    titles, groups = _titles_and_groups(db)
+    projects = (db.query(Project).filter(Project.status != "Archived")
+                .order_by(Project.number).all())
+    return render("manpower_needs.html", request, projects=projects, titles=titles,
+                  groups=groups, created=res["by_line"], default_end="",
+                  request_project=_pint(project_id), msg=msg,
+                  requests=MP.open_requests(db, s, e), shift_of=MP.cycle_label)
+
+
+@app.get("/manpower/shifts", response_class=HTMLResponse)
+def manpower_shifts(request: Request, start: str = "", days: str = "",
+                    rotation_only: str = "", db: Session = Depends(get_db)):
+    """Day-by-day shift board — on shift, assigned but off, or free."""
+    n = _pint(days) or 28
+    n = min(max(n, 7), 56)
+    s = _pdate(start) or MP.monday(date.today())
+    e = s + timedelta(days=n - 1)
+    board = MP.shift_board(db, s, e, days_cap=n, rotation_only=bool(rotation_only))
+    today = date.today()
+    on = off = 0
+    for r in board["rows"]:
+        cell = r["cells"].get(today)
+        if cell:
+            on += 1 if cell["state"] == "on" else 0
+            off += 1 if cell["state"] == "off" else 0
+    return render("manpower_shifts.html", request, board=board, days=n,
+                  f={"start": s.isoformat(), "end": e.isoformat()},
+                  rotation_only=bool(rotation_only), today_on=on, today_off=off,
+                  rotation_count=sum(1 for r in board["rows"] if r["rotation"]))

@@ -91,6 +91,13 @@ requested) on which job, week by week, across every job at once.
   Manpower Loading (bodies per week), Requests — that honours the page's filter.
 - **Plan in Excel**, upload the workbook back, review the exact change set
   field-by-field, then confirm the push to Procore.
+- **Say what a job needs** in plain terms — "3 plumbers from Sep 2, another 3 from
+  Sep 9, 4 pipefitters from Sep 9, all to Dec 12" — and get one individual request
+  per body, each fillable by one person.
+- **Handle shift rotations** (14/7 and friends) as a real cycle, not a weekly
+  pattern, including the bit a weekly grid gets wrong: someone on the off half of
+  a rotation is *committed, not spare*, and the shift board shows who is actually
+  on the tools each day.
 
 The push never deletes anything in Procore, sends only the fields that actually
 changed, records every attempt in an audit table, and refuses to run against an

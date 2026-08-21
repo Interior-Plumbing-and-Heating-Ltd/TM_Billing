@@ -445,8 +445,20 @@ class Assignment(Base):
     hours_per_day: Mapped[float] = mapped_column(Float, default=8.0)
     percent_allocation: Mapped[float] = mapped_column(Float, default=100.0)
     workers: Mapped[int] = mapped_column(Integer, default=1)   # a request can need N bodies
-    # Mon-Sun working-day pattern, '1'=works. Weekends off by default.
+    # Mon-Sun working-day pattern, '1'=works. Weekends off by default. Used when
+    # shift_mode == 'week'.
     work_days: Mapped[str] = mapped_column(String(7), default="1111100")
+    # --- shift rotations ------------------------------------------------- #
+    # A 14-on/7-off rotation is a 21-day cycle, which a 7-day Mon-Sun pattern
+    # simply cannot express. 'rotation' switches to a cycle anchored on a date:
+    #   day is ON when ((day - rotation_anchor).days % (on + off)) < on
+    # The anchor is what lets two crews cover one job — give crew B an anchor 14
+    # days after crew A and they alternate instead of overlapping.
+    shift_mode: Mapped[str] = mapped_column(String(10), default="week")  # week | rotation
+    rotation_on: Mapped[int] = mapped_column(Integer, default=0)         # days on, e.g. 14
+    rotation_off: Mapped[int] = mapped_column(Integer, default=0)        # days off, e.g. 7
+    # First day of an ON block. Defaults to the assignment's start date.
+    rotation_anchor: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
     source: Mapped[str] = mapped_column(String(30), default="procore_rp")  # procore_rp / excel / manual
 

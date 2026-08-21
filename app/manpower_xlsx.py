@@ -246,8 +246,8 @@ def _sheet_assignments(wb: Workbook, data: dict) -> None:
                      "filter or pivot this sheet freely")
     headers = ["Row ID", "Procore ID", "Type", "Job #", "Job", "Person", "Job Title",
                "Group", "Status", "Start", "End", "Hrs/Day", "% Alloc", "Workers",
-               "Hrs in window", "Weeks", "Filled?", "Sync", "Notes"]
-    widths = [8, 14, 11, 10, 30, 22, 20, 16, 14, 11, 11, 9, 9, 9, 13, 8, 9, 12, 40]
+               "Hrs in window", "Weeks", "Filled?", "Sync", "Shift", "Notes"]
+    widths = [8, 14, 11, 10, 30, 22, 20, 16, 14, 11, 11, 9, 9, 9, 13, 8, 9, 12, 16, 40]
     _headers(ws, hr, headers, widths)
 
     weeks, window = data["weeks"], data["window"]
@@ -260,7 +260,7 @@ def _sheet_assignments(wb: Workbook, data: dict) -> None:
             a.project_name or "", a.person_name or "", a.job_title or "",
             a.trade_group or "", a.status or "", a.start_date, a.end_date,
             a.hours_per_day, a.percent_allocation, a.workers, hrs, _span_weeks(a),
-            "Yes" if a.person_name else "No", a.push_state, a.notes or "",
+            "Yes" if a.person_name else "No", a.push_state, MP.cycle_label(a), a.notes or "",
         ], band=i % 2 == 1, fmts={12: NUM_FMT, 13: NUM_FMT, 14: INT_FMT, 15: NUM_FMT, 16: NUM_FMT})
         if not a.person_name:
             ws.cell(row=r, column=17).font = RED_BOLD
@@ -364,12 +364,13 @@ def _sheet_loading(wb: Workbook, data: dict) -> None:
 
 
 def _sheet_requests(wb: Workbook, data: dict) -> None:
+    from . import manpower as MP
     ws = wb.create_sheet("Requests")
     hr = _title_zone(ws, "Unfilled Requests",
                      "Manpower asked for with nobody assigned yet — soonest start first")
     headers = ["Row ID", "Job #", "Job", "Job Title / Trade", "Workers", "Status",
-               "Start", "End", "Weeks", "Hrs/Day", "Notes"]
-    _headers(ws, hr, headers, [8, 10, 32, 24, 9, 14, 11, 11, 8, 9, 44])
+               "Start", "End", "Weeks", "Hrs/Day", "Shift", "Notes"]
+    _headers(ws, hr, headers, [8, 10, 32, 24, 9, 14, 11, 11, 8, 9, 16, 44])
     rows = [a for a in data["rows"] if a.kind == "request" and not a.person_name]
     rows.sort(key=lambda a: (a.start_date or date.max))
     r = hr + 1
@@ -377,7 +378,7 @@ def _sheet_requests(wb: Workbook, data: dict) -> None:
         _write_row(ws, r, [a.id, a.project_number or "", a.project_name or "",
                            a.job_title or a.trade_group or "Unspecified", a.workers,
                            a.status or "", a.start_date, a.end_date, _span_weeks(a),
-                           a.hours_per_day, a.notes or ""],
+                           a.hours_per_day, MP.cycle_label(a), a.notes or ""],
                    band=i % 2 == 1, fmts={5: INT_FMT, 9: NUM_FMT, 10: NUM_FMT})
         # a request starting inside two weeks with nobody on it is the urgent kind
         if a.start_date and (a.start_date - date.today()).days <= 14:

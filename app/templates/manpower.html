@@ -22,6 +22,12 @@
     <span class="small muted">{{ s.peak_hours|num }} hrs planned</span></div>
 </div>
 
+<div class="mt">
+  <a class="btn" href="/manpower/needs">Crew needs → requests</a>
+  <a class="btn ghost" href="/manpower/unassigned?{{qs}}">Who's unassigned</a>
+  <a class="btn ghost" href="/manpower/shifts">Shift board</a>
+</div>
+
 {% if s.pending_push %}
 <div class="warnbox mt"><b>{{s.pending_push}} edit(s) staged and not yet in Procore.</b>
   <a href="/manpower/review">Review and push →</a></div>

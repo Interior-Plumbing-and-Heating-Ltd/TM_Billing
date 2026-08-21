@@ -81,3 +81,10 @@ def init_db():
         _ensure_columns(conn, "daily_logs", {
             "kind": "VARCHAR(20) DEFAULT 'manpower'",
         })
+        # shift rotations, added after assignments shipped
+        _ensure_columns(conn, "assignments", {
+            "shift_mode": "VARCHAR(10) DEFAULT 'week'",
+            "rotation_on": "INTEGER DEFAULT 0",
+            "rotation_off": "INTEGER DEFAULT 0",
+            "rotation_anchor": "DATE",
+        })

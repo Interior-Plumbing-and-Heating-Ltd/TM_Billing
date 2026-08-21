@@ -51,7 +51,10 @@
   </tbody>
 </table></div>
 
+{% endif %}
+
 <div class="grid g2 mt">
+  {% if items %}
   <div class="card">
     <h3>Send to Procore</h3>
     <form method="post" action="/manpower/push" id="pushform">
@@ -62,8 +65,11 @@
       <div class="mt"><button class="btn warn">Push checked rows to Procore</button></div>
     </form>
   </div>
+  {% endif %}
+  <!-- Always available: when every row is blocked, backing the edits out is the
+       only move left, so hiding this with the send card would strand the page. -->
   <div class="card">
-    <h3>Discard instead</h3>
+    <h3>Discard{{ ' instead' if items else ' the staged edits' }}</h3>
     <p class="small">Drops the staged edits and puts these rows back to what Procore last told us.
       The workbook on your machine is untouched.</p>
     <form method="post" action="/manpower/discard">
@@ -73,8 +79,6 @@
     </form>
   </div>
 </div>
-
-{% endif %}
 
 {% if blocked %}
 <h2 class="mt">Blocked rows</h2>
