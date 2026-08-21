@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="crumb"><a href="/">Dashboard</a> / <a href="/resource-planning">Manpower</a> / Review changes</div>
+<h1>Review changes before they go to Procore</h1>
+<p class="sub">These are the edits staged from the workbook. Nothing below has been sent. Procore Resource Planning
+  is the company's record of who is where — check the change set, then confirm.</p>
+
+{% if not items and not blocked %}
+  <div class="card mt"><p>Nothing is staged. <a href="/resource-planning">Back to Resource Planning</a></p></div>
+{% else %}
+
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Rows to send</span><span class="v">{{items|length}}</span></div>
+  <div class="card kpi"><span class="l">Updates</span><span class="v">{{ items|selectattr('action','equalto','update')|list|length }}</span></div>
+  <div class="card kpi"><span class="l">New rows</span><span class="v">{{ items|selectattr('action','equalto','create')|list|length }}</span></div>
+  <div class="card kpi"><span class="l">Blocked</span>
+    <span class="v {{'neg' if blocked}}">{{blocked|length}}</span>
+    <span class="small muted">can't be sent yet</span></div>
+</div>
+
+{% if unverified %}
+<div class="warnbox mt"><b>The Resource Planning endpoint isn't confirmed for this tenant yet.</b>
+  You can review the payloads below, but the push will refuse rather than guess at a URL.
+  Run <a href="/resource-planning">Discover endpoints</a> (or paste the paths from Procore) first.</div>
+{% endif %}
+
+{% if items %}
+<h2 class="mt">What would be sent</h2>
+<div class="tbl-wrap"><table class="resizable" data-tblkey="rp-review-1">
+  <thead><tr><th>Send</th><th>Action</th><th>Who</th><th>Job</th><th>Changes</th><th>Payload</th></tr></thead>
+  <tbody>
+  {% for it in items %}
+    <tr>
+      <td>{% if it.ok %}<input type="checkbox" name="ids" value="{{it.id}}" form="pushform" checked>
+          {% else %}<span class="pill gray">no</span>{% endif %}</td>
+      <td><span class="pill {{'draft' if it.action=='create' else 'gray'}}">{{it.action}}</span></td>
+      <td><strong>{{it.who}}</strong></td>
+      <td class="small">{{it.job}}</td>
+      <td class="small">
+        {% if it.changes %}
+          {% for field, pair in it.changes.items() %}
+            <div><code>{{field}}</code>: <span class="muted">{{pair[0] or '(blank)'}}</span> → <strong>{{pair[1]}}</strong></div>
+          {% endfor %}
+        {% else %}<span class="muted">new row</span>{% endif %}
+      </td>
+      <td class="small"><code>{{it.payload_json}}</code>
+        <div class="muted" style="word-break:break-all">{{ 'POST' if it.action=='create' else 'PATCH' }} {{it.endpoint}}</div>
+        {% if not it.ok %}<div class="neg small">{{it.detail}}</div>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% endif %}
+
+<div class="grid g2 mt">
+  {% if items %}
+  <div class="card">
+    <h3>Send to Procore</h3>
+    <form method="post" action="/resource-planning/push" id="pushform">
+      <p class="small">This writes to Procore Resource Planning. Rows are created or updated —
+        this app never deletes anything in Procore.</p>
+      <label class="small"><input type="checkbox" name="confirm" value="1" required>
+        I have reviewed these changes and authorise sending them to Procore.</label>
+      <div class="mt"><button class="btn warn">Push checked rows to Procore</button></div>
+    </form>
+  </div>
+  {% endif %}
+  <!-- Always available: when every row is blocked, backing the edits out is the
+       only move left, so hiding this with the send card would strand the page. -->
+  <div class="card">
+    <h3>Discard{{ ' instead' if items else ' the staged edits' }}</h3>
+    <p class="small">Drops the staged edits and puts these rows back to what Procore last told us.
+      The workbook on your machine is untouched.</p>
+    <form method="post" action="/resource-planning/discard">
+      <label class="small"><input type="checkbox" name="confirm" value="1" required>
+        Discard the staged edits.</label>
+      <div class="mt"><button class="btn danger">Discard staged edits</button></div>
+    </form>
+  </div>
+</div>
+
+{% if blocked %}
+<h2 class="mt">Blocked rows</h2>
+<p class="sub">The edits are still staged — they'll go as soon as the blocker is cleared.</p>
+<div class="tbl-wrap"><table class="resizable" data-tblkey="rp-review-2">
+  <thead><tr><th>Action</th><th>Who</th><th>Job</th><th>Changes</th><th>Why it can't be sent</th></tr></thead>
+  <tbody>{% for b in blocked %}<tr>
+    <td><span class="pill gray">{{b.action}}</span></td>
+    <td><strong>{{b.who}}</strong></td>
+    <td class="small">{{b.job}}</td>
+    <td class="small">
+      {% if b.changes %}
+        {% for field, pair in b.changes.items() %}
+          <div><code>{{field}}</code>: <span class="muted">{{pair[0] or '(blank)'}}</span> → <strong>{{pair[1]}}</strong></div>
+        {% endfor %}
+      {% else %}<span class="muted">new row</span>{% endif %}
+    </td>
+    <td class="small neg">{{b.detail}}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+
+{% endif %}
+
+{% if history %}
+<h2 class="mt">Push history</h2>
+<p class="sub">Every attempt is recorded — dry runs included.</p>
+<div class="tbl-wrap"><table class="resizable" data-tblkey="rp-review-3">
+  <thead><tr><th>When (UTC)</th><th>Action</th><th>Mode</th><th>Result</th><th>By</th><th>Endpoint</th></tr></thead>
+  <tbody>{% for h in history %}
+    <tr>
+      <td class="small">{{h.pushed_at.strftime('%Y-%m-%d %H:%M')}}</td>
+      <td class="small">{{h.action}}</td>
+      <td class="small">{{ 'preview' if h.dry_run else 'sent' }}</td>
+      <td class="small {{'neg' if h.status=='error'}}">{{h.status}}{% if h.http_status %} ({{h.http_status}}){% endif %}</td>
+      <td class="small muted">{{h.pushed_by}}</td>
+      <td class="small muted">{{h.endpoint[:70]}}</td>
+    </tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}
