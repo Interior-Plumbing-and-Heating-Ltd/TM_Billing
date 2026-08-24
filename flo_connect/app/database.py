@@ -201,6 +201,18 @@ def _engine_for(url: str):
     #
     # On 5432 (session pooler or a direct connection) neither applies and normal
     # pooling with pool_pre_ping is what you want.
+    # A clear message beats a bare ModuleNotFoundError from deep inside SQLAlchemy:
+    # this is the one new dependency, and it is only needed once someone actually
+    # points the app at Postgres.
+    try:
+        import psycopg  # noqa: F401
+    except ImportError as e:
+        raise RuntimeError(
+            "A Postgres connection string is configured but the psycopg driver is not "
+            "installed. Run:  pip install \"psycopg[binary]>=3.1\"   (or clear "
+            "DATABASE_URL / db.json to go back to SQLite)."
+        ) from e
+
     pooled = ":6543" in url
     connect_args = {
         "prepare_threshold": None,
