@@ -214,7 +214,7 @@ def get_db():
         db.close()
 
 
-def status() -> dict:
+def backend_status() -> dict:
     """What backend we're on, for a status page. Never returns the password."""
     return {"dialect": DIALECT, "shared": IS_POSTGRES, "url": safe_url(),
             "db_file": "" if IS_POSTGRES else DB_PATH}
