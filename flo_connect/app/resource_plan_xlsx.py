@@ -17,8 +17,9 @@ an autofilter, and Assignments is a flat table so a PM can also drop their own
 PivotTable on it.
 
 The Push-Back sheet is deliberately the only editable one. Its headers match
-:data:`app.ingest.assignment_sheet.SHEET_COLUMNS`, so the file that comes back
-in is the file that went out.
+:data:`app.rp_io.SHEET_COLUMNS`, so the file that comes back in is the file that
+went out. It deliberately carries no shift/rotation column, so a round-trip
+cannot lose or scramble a rotation.
 """
 from __future__ import annotations
 
@@ -502,7 +503,7 @@ def _sheet_pushback(wb: Workbook, data: dict, people: list[ResourcePerson],
 # Entry point
 # --------------------------------------------------------------------------- #
 def build_workbook(db, data: dict, out_path, scope: str = "") -> Path:
-    """Write the manpower workbook for a prepared :func:`app.manpower.build` result."""
+    """Write the manpower workbook for a prepared :func:`app.resource_plan.build` result."""
     people = [p for p in db.query(ResourcePerson).order_by(ResourcePerson.name).all()
               if (p.status or "Active").lower() != "inactive"]
     projects = db.query(Project).filter(Project.status != "Archived").order_by(Project.number).all()
@@ -520,7 +521,7 @@ def build_workbook(db, data: dict, out_path, scope: str = "") -> Path:
     _sheet_lists(wb, people, projects, statuses)
 
     wb.properties.title = "IPH Manpower Loading & Assignments"
-    wb.properties.creator = "IPH T&M Billing — Resource Planning"
+    wb.properties.creator = "IPH Flo Connect — Resource Planning"
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out_path)

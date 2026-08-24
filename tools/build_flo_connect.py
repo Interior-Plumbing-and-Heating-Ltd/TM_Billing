@@ -49,14 +49,17 @@ def build_templates() -> None:
              ("manpower_shifts.html", "resource_planning_shifts.html", "rp-shifts")]
     for src, dst, key in pairs:
         h = (ROOT / "app" / "templates" / src).read_text(encoding="utf-8")
-        h = re.sub(r'/manpower(?=[/"?])', '/resource-planning', h)
-        h = h.replace('href="/manpower"', 'href="/resource-planning"')
-        h = h.replace('action="/manpower"', 'action="/resource-planning"')
+        # Link TEXT first: rewriting the href first would leave the visible label
+        # reading "Manpower" while pointing at /resource-planning.
         h = h.replace('<a href="/manpower">Manpower</a>',
                       '<a href="/resource-planning">Resource Planning</a>')
         h = h.replace('/ Manpower &amp; Resource Planning', '/ Resource Planning')
         h = h.replace('<h1>Manpower &amp; Resource Planning</h1>', '<h1>Resource Planning</h1>')
         h = h.replace('Back to manpower', 'Back to Resource Planning')
+        # then the URLs
+        h = re.sub(r'/manpower(?=[/"?])', '/resource-planning', h)
+        h = h.replace('href="/manpower"', 'href="/resource-planning"')
+        h = h.replace('action="/manpower"', 'action="/resource-planning"')
         n = [0]
 
         def optin(_m):
