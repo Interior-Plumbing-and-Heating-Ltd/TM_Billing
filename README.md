@@ -178,6 +178,24 @@ It never writes to the SQLite file, and it refuses a target that already holds r
 
 **4. Restart.** `pip install -r requirements.txt` first if `psycopg` isn't in yet.
 
+### Lock the database down first
+
+Supabase publishes the `public` schema through its REST API, and the anon key is a **public**
+credential by design. Left alone, that puts employee names and job titles (BC PIPA), labour and
+equipment charge-out rates, contract values and client billing figures on the open internet. So:
+
+```bash
+psql "$DATABASE_URL" -f sql/rls_lockdown.sql     # verify: rls_missing 0, anon_grants 0
+```
+
+Every table ends up with RLS enabled and **no policies**, which denies everything RLS applies to.
+The app is unaffected — it connects as the table owner over a direct Postgres connection, and
+ownership bypasses RLS. Re-run it after adding tables. Supabase's own linter will report each table
+as "RLS enabled, no policy" at INFO level; that is the intended state, not a warning to fix.
+
+`sql/schema_postgres.sql` is the schema generated from the models, for review or for provisioning a
+database outside the app. You don't normally need it — `init_db()` creates what's missing on start.
+
 To go back to SQLite, unset `DATABASE_URL` and remove `db.json`. Nothing else changes.
 
 ## Notes & limitations
