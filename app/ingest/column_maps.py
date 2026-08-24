@@ -59,6 +59,34 @@ DEFAULT_MAPS: dict[str, dict] = {
             "external_id": ["ID", "Log ID", "Daily Log ID"],
         },
     },
+    # ---- Procore Resource Planning (Workforce Planning) assignments/requests export ----
+    # Forward-looking manpower, not cost: who is booked (or requested) on which
+    # job for which dates. Used by the manpower-loading workbook.
+    "procore_resource_planning": {
+        "kind": "assignment",
+        "columns": {
+            "external_id": ["ID", "Assignment ID", "Request ID", "Record ID"],
+            "kind": ["Type", "Record Type", "Assignment Type", "Assignment/Request"],
+            "project_name": ["Project", "Project Name", "Job", "Job Name"],
+            "project_number": ["Project Number", "Project #", "Job Number", "Job #", "Number"],
+            "procore_project_id": ["Procore Project ID", "Project ID"],
+            "person_name": ["Person", "Name", "Resource", "Employee", "Assigned To",
+                            "Worker", "Full Name"],
+            "person_external_id": ["Person ID", "Resource ID", "Employee ID"],
+            "employee_number": ["Employee Number", "Payroll ID", "Employee No"],
+            "job_title": ["Job Title", "Position", "Classification", "Role", "Craft", "Title"],
+            "trade_group": ["Group", "Groups", "Trade", "Category", "Team"],
+            "status": ["Status", "Assignment Status", "Request Status"],
+            "start_date": ["Start Date", "Start", "From", "Starts", "Start Day"],
+            "end_date": ["End Date", "End", "To", "Ends", "End Day"],
+            "hours_per_day": ["Hours Per Day", "Hours/Day", "Daily Hours", "Hours"],
+            "percent_allocation": ["Percent Allocation", "Allocation", "% Allocation",
+                                   "Percent", "Allocation %"],
+            "workers": ["Quantity", "Qty", "Workers", "# Workers", "Requested",
+                        "Number of Workers"],
+            "notes": ["Notes", "Note", "Comment", "Comments", "Description"],
+        },
+    },
     # ---- Viewpoint Spectrum job-cost / actuals export (labour, material, etc.) ----
     "spectrum": {
         "kind": "material",  # default; overridden by category column if present

@@ -187,6 +187,38 @@ def _headers(token: str, cfg: dict) -> dict:
     return h
 
 
+# --------------------------------------------------------------------------- #
+# Public accessors — so sibling modules (e.g. resource_planning) can reuse this
+# module's OAuth token cache, retry policy and header/config handling instead of
+# re-implementing (or reaching into) any of it.
+# --------------------------------------------------------------------------- #
+def config() -> dict:
+    """Resolved Procore settings (base, company_id, credentials)."""
+    return _config()
+
+
+def get_token(force: bool = False) -> str:
+    """A valid bearer token from the shared cache (refreshed when needed)."""
+    return _get_token(_config(), force=force)
+
+
+def auth_headers(cfg: dict | None = None) -> dict:
+    """Authorization + Procore-Company-Id headers for a request."""
+    cfg = cfg or _config()
+    return _headers(_get_token(cfg), cfg)
+
+
+def request_with_retry(make, tries: int = 4):
+    """Run make() -> httpx.Response with this module's transient-error backoff."""
+    return _request_with_retry(make, tries=tries)
+
+
+def paged_get(client: httpx.Client, url: str, headers: dict, params: dict,
+              cfg: dict | None = None) -> list:
+    """Paginated GET returning a flat list (see _get)."""
+    return _get(client, url, headers, params, cfg or _config())
+
+
 def _get(client: httpx.Client, url: str, headers: dict, params: dict, cfg: dict) -> list:
     """Paginated GET returning a flat list. Pages until an empty/short-circuit
     response (never assumes the server honoured the requested page size), guards

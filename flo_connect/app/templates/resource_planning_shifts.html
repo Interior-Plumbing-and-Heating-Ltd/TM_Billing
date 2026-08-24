@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="crumb"><a href="/">Dashboard</a> / <a href="/resource-planning">Resource Planning</a> / Shift board</div>
+<h1>Shift board — who's actually here</h1>
+<p class="sub">Day by day: on shift, <strong>assigned but not working</strong> (the off half of a rotation),
+  or free. A weekly hours grid can't tell those last two apart — a 14/7 crew's off week looks
+  exactly like nobody having booked them.</p>
+
+<form method="get" action="/resource-planning/shifts" class="card mt">
+  <div class="row">
+    <div><label>From</label><input type="date" name="start" value="{{f.start}}"></div>
+    <div><label>Days to show</label>
+      <input type="number" name="days" value="{{days}}" min="7" max="56" style="width:90px"></div>
+    <div><label>&nbsp;</label>
+      <label class="small"><input type="checkbox" name="rotation_only" value="1"
+        {{'checked' if rotation_only}}> Rotation crews only</label></div>
+    <div><label>&nbsp;</label><button class="btn">Apply</button></div>
+  </div>
+</form>
+
+<div class="grid g4 mt">
+  <div class="card kpi"><span class="l">On shift today</span><span class="v">{{today_on}}</span></div>
+  <div class="card kpi"><span class="l">Assigned but off today</span>
+    <span class="v">{{today_off}}</span>
+    <span class="small muted">committed, not available</span></div>
+  <div class="card kpi"><span class="l">Rotation crews</span><span class="v">{{rotation_count}}</span></div>
+  <div class="card kpi"><span class="l">People on the board</span><span class="v">{{board.rows|length}}</span></div>
+</div>
+
+{% if board.truncated %}
+<p class="small muted mt">Showing the first {{board.shown_days}} days of the window — a day-by-day board
+  past about a month stops being readable. Narrow the dates or raise “days to show”.</p>
+{% endif %}
+
+<div class="tbl-wrap mt"><table class="resizable" data-tblkey="rp-shifts-1">
+  <thead>
+    <tr>
+      <th>Person</th><th>Shift</th><th>Job</th>
+      {% for d in board.days %}
+        <th class="right" style="{{ 'opacity:.55' if d.weekday() >= 5 }}">
+          {{d.strftime('%a')|first}}<br><span class="small">{{d.day}}</span></th>
+      {% endfor %}
+      <th class="right">On</th><th class="right">Off</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in board.rows %}
+    <tr>
+      <td><strong>{{r.name}}</strong></td>
+      <td class="small">{% if r.rotation %}<span class="pill draft">{{r.shifts|join(', ')}}</span>
+        {% else %}<span class="muted">{{r.shifts|join(', ')}}</span>{% endif %}</td>
+      <td class="small muted">{{r.jobs|join(' · ')}}</td>
+      {% for c in r.cell_list %}
+        {% if c.state == 'on' %}
+          <td class="right" title="On shift — {{c.job}}"><strong>●</strong></td>
+        {% elif c.state == 'off' %}
+          <td class="right neg" title="Assigned to {{c.job}} but not working ({{c.shift}})">○</td>
+        {% else %}
+          <td class="right muted" title="Free">·</td>
+        {% endif %}
+      {% endfor %}
+      <td class="right"><strong>{{r.on_days}}</strong></td>
+      <td class="right {{'neg' if r.off_days}}">{{r.off_days}}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="{{5 + board.days|length}}" class="muted">Nobody is assigned in this window.</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if board.rows %}
+  <tfoot>
+    <tr><th colspan="3">On shift</th>
+      {% for t in board.totals %}<th class="right">{{t.on or ''}}</th>{% endfor %}
+      <th></th><th></th></tr>
+    <tr><th colspan="3">Assigned but off</th>
+      {% for t in board.totals %}<th class="right {{'neg' if t.off}}">{{t.off or ''}}</th>{% endfor %}
+      <th></th><th></th></tr>
+  </tfoot>
+  {% endif %}
+</table></div>
+
+<p class="small muted mt"><strong>●</strong> working &nbsp;·&nbsp; <span class="neg">○</span> assigned but not
+  working &nbsp;·&nbsp; <span class="muted">·</span> free. Hover a cell for the job.
+  Rotation-off days count as committed everywhere in this app — a hand on his 7 off is not spare, so he
+  won't show up on <a href="/resource-planning/unassigned">Unassigned</a> as available.</p>
+{% endblock %}

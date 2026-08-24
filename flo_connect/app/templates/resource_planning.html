@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="crumb"><a href="/">Dashboard</a> / Resource Planning</div>
+<h1>Resource Planning</h1>
+<p class="sub">Every assignment and request across all jobs, from Procore Resource Planning — sortable by person,
+  by job, by trade, with week-by-week manpower loading. Export it to Excel, plan in Excel, push the changes back.</p>
+
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Assignments</span><span class="v">{{s.assignments}}</span>
+    <span class="small muted">{{s.people}} people · {{s.projects}} jobs</span></div>
+  <div class="card kpi"><span class="l">Unfilled requests</span>
+    <span class="v {{'neg' if s.unfilled}}">{{s.unfilled}}</span>
+    <span class="small muted">{{s.unfilled_workers}} bodies still to find</span></div>
+  <div class="card kpi"><span class="l">Unassigned people</span>
+    <a href="/resource-planning/unassigned?{{qs}}" class="v {{'neg' if s.unassigned_people}}">{{s.unassigned_people}}</a>
+    <span class="small muted">nobody's booked them — assign them</span></div>
+  <div class="card kpi"><span class="l">Double-booked</span>
+    <span class="v {{'neg' if s.over_allocated}}">{{s.over_allocated|length}}</span>
+    <span class="small muted">{{ s.over_allocated[:3]|join(', ') or 'nobody over a full week' }}</span></div>
+  <div class="card kpi"><span class="l">Peak week</span>
+    <span class="v" style="font-size:18px">{{ s.peak_week.strftime('%b %d') if s.peak_week else '—' }}</span>
+    <span class="small muted">{{ s.peak_hours|num }} hrs planned</span></div>
+</div>
+
+<div class="mt">
+  <a class="btn" href="/resource-planning/needs">Crew needs → requests</a>
+  <a class="btn ghost" href="/resource-planning/unassigned?{{qs}}">Who's unassigned</a>
+  <a class="btn ghost" href="/resource-planning/shifts">Shift board</a>
+</div>
+
+{% if s.pending_push %}
+<div class="warnbox mt"><b>{{s.pending_push}} edit(s) staged and not yet in Procore.</b>
+  <a href="/resource-planning/review">Review and push →</a></div>
+{% endif %}
+
+<!-- ------------------------------------------------------------------ filters -->
+<div class="card mt">
+  <h3>Filter</h3>
+  <form method="get" action="/resource-planning">
+    <div class="row">
+      <div><label>From</label><input type="date" name="start" value="{{f.start}}"></div>
+      <div><label>To</label><input type="date" name="end" value="{{f.end}}"></div>
+      <div><label>Person</label><input name="person" value="{{f.person}}" placeholder="any"></div>
+      <div><label>Job</label><input name="job" value="{{f.job}}" placeholder="number or name"></div>
+      <div><label>Trade / title</label><input name="trade" value="{{f.trade}}" placeholder="any"></div>
+      <div><label>Type</label><select name="kind">
+        <option value="" {{'selected' if not f.kind}}>Assignments + requests</option>
+        <option value="assignment" {{'selected' if f.kind=='assignment'}}>Assignments only</option>
+        <option value="request" {{'selected' if f.kind=='request'}}>Requests only</option>
+      </select></div>
+    </div>
+    <div class="mt">
+      <label class="small"><input type="checkbox" name="unfilled" value="1" {{'checked' if f.unfilled}}>
+        Unfilled only (nobody assigned)</label>
+    </div>
+    <div class="mt"><button class="btn">Apply</button>
+      <a class="btn ghost sm" href="/resource-planning">Reset</a></div>
+  </form>
+</div>
+
+<!-- ------------------------------------------------------------------ actions -->
+<div class="grid g3 mt">
+  <div class="card">
+    <h3>Excel</h3>
+    <p class="small">The workbook carries the whole picture — Assignments, By Person, By Project,
+      Manpower Loading, Requests — plus a <b>Push-Back</b> sheet you edit and send back.
+      It respects the filter above.</p>
+    <a class="btn" href="/resource-planning/workbook?{{qs}}">Download manpower workbook</a>
+    <form method="post" action="/resource-planning/upload" enctype="multipart/form-data" class="mt">
+      <label>Upload the edited workbook</label>
+      <input type="file" name="file" accept=".xlsx,.xlsm" required>
+      <div class="mt"><button class="btn warn">Stage changes for review</button></div>
+      <p class="small muted">Staging changes nothing in Procore. You get a preview and an explicit
+        confirmation step first.</p>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Pull from Procore</h3>
+    {% if rp.configured %}
+      <form method="post" action="/resource-planning/pull">
+        <div class="row">
+          <div><label>From</label><input type="date" name="start" value="{{f.start}}"></div>
+          <div><label>To</label><input type="date" name="end" value="{{f.end}}"></div>
+        </div>
+        <label class="small mt"><input type="checkbox" name="with_people" value="1" checked>
+          Refresh the people list too</label>
+        <div class="mt"><button class="btn warn">Pull assignments &amp; requests</button></div>
+      </form>
+      {% if not rp.entities.assignments.path %}
+        <p class="warnbox small mt">No Resource Planning endpoint is confirmed for this tenant yet —
+          run discovery in <b>Connection &amp; endpoints</b> below, or drop in an export instead.</p>
+      {% endif %}
+    {% else %}
+      <p class="warnbox small">Procore isn't connected. <a href="/procore">Connect Procore</a> first, or
+        work from an export below — the workbook doesn't need the API.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3>Or drop in a Procore export</h3>
+    <p class="small">In Procore, open <b>Resource Planning → Assignments</b> (or Requests), export the
+      list, and drop the file here. No API access needed.</p>
+    <form method="post" action="/resource-planning/import" enctype="multipart/form-data">
+      <input type="file" name="file" accept=".csv,.xlsx,.xlsm,.tsv" required>
+      <label class="mt">These rows are</label>
+      <select name="default_kind">
+        <option value="assignment">Assignments</option>
+        <option value="request">Requests</option>
+      </select>
+      <div class="mt"><button class="btn">Import export file</button></div>
+    </form>
+  </div>
+</div>
+
+<!-- ------------------------------------------------------- loading by person -->
+<h2 class="mt">Load by person</h2>
+<p class="sub">Hours committed per person per week. <span class="neg">Red</span> = booked past a full week.</p>
+<div class="tbl-wrap"><table class="resizable" data-tblkey="rp-main-1">
+  <thead><tr><th>Person</th><th>Trade</th><th>Jobs</th>
+    {% for w in weeks %}<th class="right">{{w.strftime('%b %d')}}</th>{% endfor %}
+    <th class="right">Total</th></tr></thead>
+  <tbody>
+  {% for g in by_person %}
+    <tr>
+      <td><strong>{{g.label}}</strong>{% if g.over %} <span class="pill draft">over</span>{% endif %}</td>
+      <td class="small">{{g.trades|join(', ')}}</td>
+      <td class="small muted">{{g.jobs|join(' · ')}}</td>
+      {% for w in weeks %}
+        {% set h = g.weeks.get(w, 0) %}
+        <td class="right {{'neg' if h > g.capacity + 0.01}}">{{ h|num if h else '' }}</td>
+      {% endfor %}
+      <td class="right"><strong>{{g.total|num}}</strong></td>
+    </tr>
+  {% else %}<tr><td colspan="{{4 + weeks|length}}" class="muted">No people booked in this window.</td></tr>{% endfor %}
+  </tbody>
+  {% if by_person %}<tfoot><tr><th colspan="3">TOTAL</th>
+    {% for w in weeks %}<th class="right">{{person_totals.weeks.get(w,0)|num}}</th>{% endfor %}
+    <th class="right">{{person_totals.total|num}}</th></tr></tfoot>{% endif %}
+</table></div>
+
+<!-- ------------------------------------------------------ loading by project -->
+<h2 class="mt">Load by job</h2>
+<p class="sub">Hours of crew each job draws per week, and the bodies behind them.</p>
+<div class="tbl-wrap"><table class="resizable" data-tblkey="rp-main-2">
+  <thead><tr><th>Job</th><th>Trades</th><th class="right">Bookings</th>
+    {% for w in weeks %}<th class="right">{{w.strftime('%b %d')}}</th>{% endfor %}
+    <th class="right">Total</th></tr></thead>
+  <tbody>
+  {% for g in by_project %}
+    <tr>
+      <td><strong>{{g.label}}</strong><br><span class="small muted">{{g.people|join(', ')}}</span></td>
+      <td class="small">{{g.trades|join(', ')}}</td>
+      <td class="right small">{{g.rows}}</td>
+      {% for w in weeks %}
+        {% set h = g.weeks.get(w, 0) %}
+        <td class="right">{{ h|num if h else '' }}<br><span class="small muted">{{ g.heads.get(w,0) or '' }}{{ ' bod' if g.heads.get(w,0) else '' }}</span></td>
+      {% endfor %}
+      <td class="right"><strong>{{g.total|num}}</strong></td>
+    </tr>
+  {% else %}<tr><td colspan="{{5 + weeks|length}}" class="muted">No assignments in this window.</td></tr>{% endfor %}
+  </tbody>
+  {% if by_project %}<tfoot><tr><th colspan="3">TOTAL</th>
+    {% for w in weeks %}<th class="right">{{project_totals.weeks.get(w,0)|num}}</th>{% endfor %}
+    <th class="right">{{project_totals.total|num}}</th></tr></tfoot>{% endif %}
+</table></div>
+
+<!-- --------------------------------------------------------------- the detail -->
+<h2 class="mt">Assignments &amp; requests <span class="small muted">({{rows|length}})</span></h2>
+<div class="tbl-wrap"><table class="resizable" data-tblkey="rp-main-3">
+  <thead><tr><th>Type</th><th>Job</th><th>Person / need</th><th>Title</th><th>Trade</th>
+    <th>Status</th><th>Start</th><th>End</th><th class="right">Hrs/day</th><th class="right">%</th>
+    <th class="right">Workers</th><th>Sync</th></tr></thead>
+  <tbody>
+  {% for a in rows %}
+    <tr>
+      <td><span class="pill {{'draft' if a.kind=='request' else 'gray'}}">{{a.kind}}</span></td>
+      <td class="small">{{a.job_label}}</td>
+      <td>{% if a.person_name %}<strong>{{a.person_name}}</strong>{% else %}
+        <span class="neg">{{a.label}}</span>{% endif %}</td>
+      <td class="small">{{a.job_title}}</td>
+      <td class="small">{{a.trade_group}}</td>
+      <td class="small">{{a.status}}</td>
+      <td class="small">{{a.start_date or ''}}</td>
+      <td class="small">{{a.end_date or ''}}</td>
+      <td class="right">{{a.hours_per_day|num}}</td>
+      <td class="right">{{a.percent_allocation|num}}</td>
+      <td class="right">{{a.workers}}</td>
+      <td class="small">{% if a.push_state=='pending' %}<span class="pill draft">to push</span>
+        {% elif a.push_state=='error' %}<span class="pill draft">error</span>
+        {% else %}<span class="muted">{{a.push_state}}</span>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="12" class="muted">Nothing here yet — pull from Procore or drop in an export.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+
+<!-- ----------------------------------------------------- connection / endpoints -->
+<details class="card mt">
+  <summary><strong>Connection &amp; endpoints</strong> — {{ 'ready' if rp.ready else 'needs setup' }}</summary>
+  <p class="small mt">Procore's Resource Planning API reference sits behind their partner login, so this app
+    <b>confirms</b> the endpoints against IPH's own tenant instead of assuming them. Run discovery once;
+    if you have the exact paths from Procore, paste them in and they win.</p>
+  <form method="post" action="/resource-planning/discover" class="mt">
+    <button class="btn warn sm" {{'disabled' if not rp.configured}}>Discover endpoints</button>
+    <span class="small muted">Read-only probe — one 1-row GET per candidate path.</span>
+  </form>
+  <div class="tbl-wrap mt"><table class="resizable" data-tblkey="rp-main-4">
+    <thead><tr><th>Entity</th><th>Path in use</th><th>State</th><th>Override</th></tr></thead>
+    <tbody>
+    {% for name, e in rp.entities.items() %}
+      <tr>
+        <td><strong>{{name}}</strong></td>
+        <td class="small"><code>{{e.path or '— none —'}}</code></td>
+        <td class="small">{% if e.override %}<span class="pill active">manual</span>
+          {% elif e.verified %}<span class="pill active">confirmed</span>
+          {% else %}<span class="pill gray">unconfirmed ({{e.candidates}} candidates)</span>{% endif %}</td>
+        <td><form method="post" action="/resource-planning/override" class="inline">
+          <input type="hidden" name="entity" value="{{name}}">
+          <input name="path" value="{{ e.path if e.override else '' }}" placeholder="/rest/…/{company}/…" style="width:330px">
+          <button class="btn sm">Set</button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if rp.probe_log %}
+    <p class="small muted mt">Last probe {{rp.probed_at}} UTC:</p>
+    <div class="tbl-wrap"><table class="resizable" data-tblkey="rp-main-5"><thead><tr><th>Entity</th><th>Candidate</th><th>Result</th></tr></thead><tbody>
+      {% for l in rp.probe_log %}<tr><td class="small">{{l.entity}}</td>
+        <td class="small"><code>{{l.path}}</code></td>
+        <td class="small {{'' if l.ok else 'muted'}}">{{ '✓ answered' if l.ok else l.detail }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% endif %}
+  <p class="small muted mt">Endpoint map: <code>{{rp.map_file}}</code> (local to this machine).</p>
+</details>
+
+<p class="small muted mt">Planning figures are <b>drafts</b>. Pushing writes to Procore Resource Planning —
+  the company's record of who is where — so a PM or the Construction Manager should review the change set
+  before it goes.</p>
+{% endblock %}

@@ -16,6 +16,7 @@ job_setups/
 
 # Secrets
 **/procore_creds.json
+**/db.json            # holds the Postgres/Supabase password
 procore_config.json
 .env
 .env.*

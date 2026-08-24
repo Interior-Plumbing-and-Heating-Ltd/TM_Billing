@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="crumb"><a href="/">Dashboard</a> / <a href="/resource-planning">Resource Planning</a> / Unassigned</div>
+<h1>Who isn't on anything</h1>
+<p class="sub">Everyone this app knows about — from Resource Planning, from timesheets, and from imported
+  timecards — measured against what they're booked on between
+  <strong>{{f.start}}</strong> and <strong>{{f.end}}</strong>
+  ({{u.window_days}} working days). Assign straight off this page.</p>
+
+<div class="grid g4">
+  <div class="card kpi"><span class="l">Nobody's booked them</span>
+    <span class="v {{'neg' if u.free}}">{{u.free|length}}</span>
+    <span class="small muted">no work at all in the window</span></div>
+  <div class="card kpi"><span class="l">Have a gap</span>
+    <span class="v">{{u.gaps|length}}</span>
+    <span class="small muted">booked, but {{min_gap}}+ days loose</span></div>
+  <div class="card kpi"><span class="l">Open requests</span>
+    <span class="v {{'neg' if requests}}">{{requests|length}}</span>
+    <span class="small muted">{{ requests|sum(attribute='workers') }} bodies wanted</span></div>
+  <div class="card kpi"><span class="l">People known</span><span class="v">{{pool_size}}</span>
+    <span class="small muted">{{u.ignored_stale}} stale name(s) hidden</span></div>
+</div>
+
+<form method="get" action="/resource-planning/unassigned" class="card mt">
+  <div class="row">
+    <div><label>From</label><input type="date" name="start" value="{{f.start}}"></div>
+    <div><label>To</label><input type="date" name="end" value="{{f.end}}"></div>
+    <div><label>Smallest gap worth showing (working days)</label>
+      <input type="number" name="min_gap" value="{{min_gap}}" min="1" max="60" style="width:90px"></div>
+    <div><label>&nbsp;</label><button class="btn">Apply</button></div>
+  </div>
+</form>
+
+<!-- --------------------------------------------------------- quick assign -->
+<div class="card mt">
+  <h3>Quick assign</h3>
+  <p class="small">Tick people below, or pick them here. Set a <b>start</b>, then give either an
+    <b>end date</b> or a <b>duration</b> — the duration counts working days only
+    (Mon–Fri unless you change the pattern), so “3 weeks” is 15 shifts.</p>
+  <form method="post" action="/resource-planning/assign" id="assignform">
+    <input type="hidden" name="back" value="/resource-planning/unassigned?{{qs}}">
+    <div class="row">
+      <div style="min-width:260px">
+        <label>People <span class="muted small">(ctrl-click for several)</span></label>
+        <select name="people" multiple size="6" id="peoplesel" style="min-width:250px">
+          {% for p in pool %}
+            <option value="{{p.name}}">{{p.name}}{% if p.job_title %} — {{p.job_title}}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Fill an open request…</label>
+        <select name="request_id" id="reqsel" onchange="if(this.value)document.getElementById('projsel').value='';">
+          <option value="">— not filling a request —</option>
+          {% for r in requests %}
+            <option value="{{r.id}}">{{r.project_number or r.project_name}} · {{r.job_title or r.trade_group}}
+              · needs {{r.workers}} · from {{r.start_date}}</option>
+          {% endfor %}
+        </select>
+        <label class="mt">…or put them on a job</label>
+        <select name="project_id" id="projsel" onchange="if(this.value)document.getElementById('reqsel').value='';">
+          <option value="">— pick a job —</option>
+          {% for p in projects %}
+            <option value="{{p.id}}">{{p.number}} — {{p.name}}{% if not p.procore_project_id %} (not mapped to Procore){% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Start</label><input type="date" name="start" value="{{default_start}}" required>
+        <label class="mt">End date</label><input type="date" name="end">
+        <p class="small muted">Leave blank to use a duration →</p>
+      </div>
+      <div>
+        <label>Duration</label>
+        <div class="row">
+          <input type="number" name="duration" min="0" step="0.5" placeholder="e.g. 3" style="width:80px">
+          <select name="unit" style="width:100px">
+            <option value="weeks">weeks</option>
+            <option value="days">days</option>
+          </select>
+        </div>
+        <label class="mt">Shift</label>
+        <select name="shift_mode" onchange="document.getElementById('qarot').style.display = this.value==='rotation' ? '' : 'none';">
+          <option value="">Same as the request (or working week)</option>
+          <option value="week">Force a working week</option>
+          <option value="rotation">Rotation (14/7 …)</option>
+        </select>
+        <label class="mt">Working days</label>
+        <select name="work_days">
+          <option value="1111100">Mon–Fri (default)</option>
+          <option value="1111110">Mon–Sat (6 days)</option>
+          <option value="1111111">Every day (7 days)</option>
+          <option value="1111000">Mon–Thu (4×10s)</option>
+        </select>
+        <div id="qarot" style="display:none">
+          <label class="mt">Days on / off</label>
+          <div class="row">
+            <input type="number" name="rotation_on" value="14" min="1" max="60" style="width:64px">
+            <span style="align-self:end;padding-bottom:8px">/</span>
+            <input type="number" name="rotation_off" value="7" min="0" max="60" style="width:64px">
+          </div>
+          <label class="mt">First day ON</label>
+          <input type="date" name="rotation_anchor">
+        </div>
+        <p class="small muted">Filling a request that already has a rotation inherits it.</p>
+      </div>
+      <div>
+        <label>Job title</label><input name="job_title" placeholder="from the person / request">
+        <label class="mt">Hrs/day</label><input type="number" name="hours_per_day" placeholder="from request / 8" step="0.5" min="0" max="24" style="width:110px">
+        <label class="mt">% allocation</label><input type="number" name="percent_allocation" value="100" min="1" max="100" style="width:80px">
+      </div>
+    </div>
+    <label class="mt">Comment <span class="muted small">(goes on every row created — why they're going)</span></label>
+    <input name="comment" placeholder="e.g. Level 2 rough-in, off the bench" style="max-width:640px">
+    <div class="mt"><button class="btn warn">Assign</button>
+      <span class="small muted">Staged for review — nothing reaches Procore until you confirm the push.</span></div>
+  </form>
+</div>
+
+<!-- ------------------------------------------------------------- free list -->
+<h2 class="mt">Nobody's booked them <span class="small muted">({{u.free|length}})</span></h2>
+{% if u.free %}
+<div class="tbl-wrap"><table class="resizable" data-tblkey="rp-unassigned-1">
+  <thead><tr><th>Pick</th><th>Person</th><th>Job title</th><th>Trade</th><th>Known from</th>
+    <th>Last seen working</th><th class="right">Free days</th></tr></thead>
+  <tbody>
+  {% for p in u.free %}
+    <tr>
+      <td><input type="checkbox" class="pickperson" value="{{p.name}}"></td>
+      <td><strong>{{p.name}}</strong></td>
+      <td class="small">{{p.job_title or '—'}}</td>
+      <td class="small">{{p.trade_group or '—'}}</td>
+      <td class="small muted">{{p.sources|join(', ')}}</td>
+      <td class="small">{{p.last_seen or 'never in this app'}}</td>
+      <td class="right"><strong>{{p.free_days}}</strong></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<div class="card"><p class="muted">Everyone known is on something in this window.</p></div>{% endif %}
+
+<!-- ------------------------------------------------------------- gaps list -->
+<h2 class="mt">Booked, but with a gap <span class="small muted">({{u.gaps|length}})</span></h2>
+{% if u.gaps %}
+<div class="tbl-wrap"><table class="resizable" data-tblkey="rp-unassigned-2">
+  <thead><tr><th>Pick</th><th>Person</th><th>On</th><th>Shift</th><th class="right">Working</th>
+    <th class="right">Off-shift</th><th class="right">Loose</th><th class="right">Biggest run</th>
+    <th>When they're free</th></tr></thead>
+  <tbody>
+  {% for p in u.gaps %}
+    <tr>
+      <td><input type="checkbox" class="pickperson" value="{{p.name}}"></td>
+      <td><strong>{{p.name}}</strong><br><span class="small muted">{{p.job_title or ''}}</span></td>
+      <td class="small">{{p.jobs|join(' · ')}}</td>
+      <td class="small">{{p.shifts|join(', ')}}</td>
+      <td class="right small">{{p.booked_days}}d</td>
+      <td class="right small {{'neg' if p.off_shift_days}}"
+          title="Assigned but not working — the off half of a rotation. Committed, not spare.">
+        {{p.off_shift_days or ''}}</td>
+      <td class="right"><strong>{{p.free_days}}d</strong></td>
+      <td class="right">{{p.biggest_run}}d</td>
+      <td class="small">
+        {% for r in p.runs[:4] %}
+          <div>{{r.from}} → {{r.to}} <span class="muted">({{r.days}}d)</span></div>
+        {% endfor %}
+        {% if p.runs|length > 4 %}<div class="muted">+{{p.runs|length - 4}} more</div>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<div class="card"><p class="muted">No gaps of {{min_gap}} working days or more.</p></div>{% endif %}
+<p class="small muted">Off-shift days are the resting half of a rotation. They count as
+  <strong>committed</strong>, not free — see the <a href="/resource-planning/shifts">shift board</a> for who is
+  actually on the tools each day.</p>
+
+<script>
+// Ticking a row selects that person in the Quick assign box, so the list and the
+// form are one action rather than two. Plain DOM — no dependency.
+document.querySelectorAll('.pickperson').forEach(function (cb) {
+  cb.addEventListener('change', function () {
+    var sel = document.getElementById('peoplesel');
+    for (var i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].value === cb.value) sel.options[i].selected = cb.checked;
+    }
+  });
+});
+</script>
+{% endblock %}

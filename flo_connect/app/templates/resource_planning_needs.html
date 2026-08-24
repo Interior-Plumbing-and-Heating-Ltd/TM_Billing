@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="crumb"><a href="/">Dashboard</a> / <a href="/resource-planning">Resource Planning</a> / Crew needs</div>
+<h1>Crew needs → requests</h1>
+<p class="sub">Say what a job needs the way you'd say it out loud — “3 plumbers from Sep 2, another 3 from
+  Sep 9, plus 4 pipefitters from Sep 9, all through to Dec 12”. Each body becomes its
+  <strong>own request</strong>, so it can be matched to one person on the assignments side.</p>
+
+<div class="card mt">
+  <form method="post" action="/resource-planning/needs/create" id="needsform">
+    <div class="row">
+      <div style="min-width:320px">
+        <label>Job</label>
+        <select name="project_id" required>
+          <option value="">— pick a job —</option>
+          {% for p in projects %}
+            <option value="{{p.id}}" {{'selected' if request_project and p.id==request_project}}>
+              {{p.number}} — {{p.name}}{% if not p.procore_project_id %} (not mapped to Procore){% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>They all finish</label>
+        <input type="date" name="end" value="{{default_end}}">
+        <p class="small muted">Or set a duration instead →</p>
+      </div>
+      <div>
+        <label>Duration</label>
+        <div class="row">
+          <input type="number" name="duration" min="0" step="0.5" placeholder="e.g. 14" style="width:80px">
+          <select name="unit" style="width:100px">
+            <option value="weeks">weeks</option>
+            <option value="days">days</option>
+          </select>
+        </div>
+        <p class="small muted">A per-line end date beats both.</p>
+      </div>
+    </div>
+
+    <h3 class="mt">Shift</h3>
+    <div class="row">
+      <div>
+        <label>Pattern</label>
+        <select name="shift_mode" id="shiftmode" onchange="document.getElementById('rotbox').style.display = this.value==='rotation' ? '' : 'none';">
+          <option value="week">Working week (Mon–Fri etc.)</option>
+          <option value="rotation">Shift rotation (14/7, 20/8 …)</option>
+        </select>
+      </div>
+      <div id="weekbox">
+        <label>Working days</label>
+        <select name="work_days">
+          <option value="1111100">Mon–Fri</option>
+          <option value="1111110">Mon–Sat</option>
+          <option value="1111111">Every day</option>
+          <option value="1111000">Mon–Thu (4×10s)</option>
+        </select>
+      </div>
+      <div id="rotbox" style="display:none">
+        <label>Days on / off</label>
+        <div class="row">
+          <input type="number" name="rotation_on" value="14" min="1" max="60" style="width:70px">
+          <span style="align-self:end;padding-bottom:8px">/</span>
+          <input type="number" name="rotation_off" value="7" min="0" max="60" style="width:70px">
+        </div>
+        <label class="mt">First day ON (cycle anchor)</label>
+        <input type="date" name="rotation_anchor">
+        <p class="small muted">Leave blank to anchor on each line's start. Stagger a second crew by
+          setting their anchor a shift later — that's how two crews cover one job.</p>
+      </div>
+      <div>
+        <label>Hours per day</label>
+        <input type="number" name="hours_per_day" value="8" step="0.5" min="0.5" max="24" style="width:90px">
+      </div>
+    </div>
+
+    <h3 class="mt">What the job needs</h3>
+    <div class="tbl-wrap"><table class="resizable" data-tblkey="rp-needs-1">
+      <thead><tr><th style="width:90px">How many</th><th>Trade / job title</th><th>Group</th>
+        <th style="width:150px">Starting</th><th style="width:150px">Ends (optional)</th></tr></thead>
+      <tbody>
+        {% for i in range(8) %}
+        <tr>
+          <td><input type="number" name="count" min="0" max="200" class="needcount" style="width:70px"
+                     placeholder="{{ '3' if i == 0 else '' }}"></td>
+          <td><input name="job_title" list="titles" style="width:100%"
+                     placeholder="{{ 'Journeyman Plumber' if i == 0 else '' }}"></td>
+          <td><input name="trade_group" list="groups" style="width:100%"></td>
+          <td><input type="date" name="start"></td>
+          <td><input type="date" name="line_end"></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    <datalist id="titles">{% for t in titles %}<option value="{{t}}">{% endfor %}</datalist>
+    <datalist id="groups">{% for g in groups %}<option value="{{g}}">{% endfor %}</datalist>
+
+    <label class="mt">Comment <span class="muted small">(goes on every request created)</span></label>
+    <input name="comment" placeholder="e.g. Fall crew build-up" style="max-width:640px">
+
+    <div class="mt">
+      <button class="btn warn">Create <span id="total">0</span> individual request(s)</button>
+      <span class="small muted">Staged for review — nothing reaches Procore until you confirm the push.</span>
+    </div>
+  </form>
+</div>
+
+{% if created %}
+<div class="card mt">
+  <h3>Just created</h3>
+  <div class="tbl-wrap"><table class="resizable" data-tblkey="rp-needs-2">
+    <thead><tr><th>Line</th><th>Requests</th><th>Trade</th><th>Start</th><th>End</th><th>Shift</th></tr></thead>
+    <tbody>{% for l in created %}
+      <tr><td>{{l.n}}</td><td><strong>{{l.count}}</strong></td><td>{{l.job_title}}</td>
+        <td>{{l.start}}</td><td>{{l.end or '—'}}</td><td class="small">{{l.shift}}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <p class="small mt">They're on the <a href="/resource-planning?kind=request">requests list</a> now — fill them from
+    <a href="/resource-planning/unassigned">Unassigned</a>, or <a href="/resource-planning/review">review and push</a> them to Procore.</p>
+</div>
+{% endif %}
+
+<h2 class="mt">Open requests on this job list</h2>
+<p class="sub">Unfilled requests already raised — check you're not asking twice.</p>
+<div class="tbl-wrap"><table class="resizable" data-tblkey="rp-needs-3">
+  <thead><tr><th>Job</th><th>Trade / title</th><th>Start</th><th>End</th><th>Shift</th><th>Note</th></tr></thead>
+  <tbody>
+  {% for r in requests %}
+    <tr><td class="small">{{r.job_label}}</td><td>{{r.job_title or r.trade_group}}</td>
+      <td class="small">{{r.start_date}}</td><td class="small">{{r.end_date or '—'}}</td>
+      <td class="small">{{ shift_of(r) }}</td>
+      <td class="small muted">{{r.notes[:60]}}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No unfilled requests.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+
+<script>
+// Live count so the button says exactly how many rows it will create.
+function retotal() {
+  var n = 0;
+  document.querySelectorAll('.needcount').forEach(function (i) {
+    var v = parseInt(i.value, 10);
+    if (!isNaN(v) && v > 0) n += v;
+  });
+  document.getElementById('total').textContent = n;
+}
+document.querySelectorAll('.needcount').forEach(function (i) {
+  i.addEventListener('input', retotal);
+});
+retotal();
+</script>
+{% endblock %}
