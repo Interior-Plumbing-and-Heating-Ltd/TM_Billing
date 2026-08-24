@@ -169,12 +169,17 @@ _READY = False
 def ensure_tables() -> None:
     """Create the Resource Planning tables if they are missing. Idempotent.
 
-    Uses the same ``BEGIN EXCLUSIVE`` serialisation as ``database.init_db()``,
-    and for the same reason: ``create_all(checkfirst=True)`` is a check followed
-    by a CREATE, so two processes starting together can both decide a table is
-    missing and both create it. That leaves two entries of the same name in
-    sqlite_master, which shifts every later rootpage and corrupts the file. Do
-    not "simplify" this to a bare create_all.
+    Serialised against other processes, because ``create_all(checkfirst=True)`` is
+    a check followed by a CREATE: two processes starting together can both decide
+    a table is missing and both create it. On SQLite that leaves two entries of
+    the same name in sqlite_master, which shifts every later rootpage and corrupts
+    the file; on Postgres the concurrent CREATEs deadlock. Do not "simplify" this
+    to a bare create_all.
+
+    Works on either backend, and on a Flo Connect whose ``database.py`` has not
+    been upgraded: if that module exports ``serialized_ddl`` we use it, otherwise
+    we take the right lock ourselves off the engine's dialect. That keeps this
+    drop-in additive — Postgres support here needs no edit to ``database.py``.
 
     Called once per process, lazily, from the router — not at import time, so
     importing this module never touches the database.
@@ -182,10 +187,24 @@ def ensure_tables() -> None:
     global _READY
     if _READY:
         return
-    from .database import ENGINE
+    from . import database as DB
     tables = [ResourcePerson.__table__, Assignment.__table__, AssignmentPush.__table__]
-    with ENGINE.connect() as conn:
-        conn.exec_driver_sql("BEGIN EXCLUSIVE")
+
+    lock = getattr(DB, "serialized_ddl", None)
+    if lock is not None:
+        with lock() as conn:
+            Base.metadata.create_all(conn, tables=tables, checkfirst=True)
+        _READY = True
+        return
+
+    with DB.ENGINE.connect() as conn:
+        if DB.ENGINE.dialect.name == "sqlite":
+            conn.exec_driver_sql("BEGIN EXCLUSIVE")
+        else:
+            from sqlalchemy import text
+            # Transaction-scoped: released at COMMIT/ROLLBACK below, whichever wins.
+            # Same key as database.serialized_ddl so the two can't create at once.
+            conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": 5411991})
         try:
             Base.metadata.create_all(conn, tables=tables, checkfirst=True)
             conn.exec_driver_sql("COMMIT")

@@ -132,16 +132,61 @@ rate_sheets/         source rate-builder workbooks (labour + equipment)
 samples/             sample export files, one per source
 ```
 
-Stack: Python 3.14, FastAPI, SQLAlchemy 2 / SQLite, Jinja2, openpyxl, httpx.
+Stack: Python 3.14, FastAPI, SQLAlchemy 2 (SQLite or Postgres), Jinja2, openpyxl, httpx.
 
 ---
 
+## Shared database (Supabase)
+
+Set `DATABASE_URL` and the app runs on Postgres instead of SQLite. Same models, same code, and
+everyone is looking at the same rows — which is what makes a company-wide view mean anything.
+
+**1. Get the connection string.** Supabase → Project Settings → Database → Connection string → URI:
+
+```
+postgresql://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres
+```
+
+Port **6543** is the transaction pooler and is the right choice for a web app. Port 5432 (session
+pooler, or a direct connection) works too — `database.py` adjusts pooling and prepared statements
+to match, since the transaction pooler supports neither.
+
+**2. Give it to the app**, either way:
+
+```
+setx DATABASE_URL "postgresql://..."                    # environment
+```
+```json
+{"url": "postgresql://..."}                             ← db.json in the local config dir
+```
+
+That string contains the database password. It is gitignored, and the local config dir is used
+rather than `data/` on purpose — putting it in `data/` would sync the production password to every
+machine and into OneDrive file history. Nothing logs it: `database.safe_url()` masks the password and
+that is what status output uses.
+
+**3. Bring the existing data across:**
+
+```bash
+python -m tools.migrate_to_postgres --check     # counts both ends, writes nothing
+python -m tools.migrate_to_postgres --dry-run   # creates the schema only
+python -m tools.migrate_to_postgres             # copies, then resets the id sequences
+```
+
+It never writes to the SQLite file, and it refuses a target that already holds rows unless you pass
+`--truncate` (empty it first) or `--append`. A failed run costs nothing — the original is untouched.
+
+**4. Restart.** `pip install -r requirements.txt` first if `psycopg` isn't in yet.
+
+To go back to SQLite, unset `DATABASE_URL` and remove `db.json`. Nothing else changes.
+
 ## Notes & limitations
 
-- **Concurrency:** SQLite over OneDrive is single-writer. For shared use, run the app on **one host**
-  machine and have other PMs browse to `http://<that-host>:8770`, rather than each running their own
-  copy against the synced DB file at the same time. (A move to Postgres/SQL Server is a small change —
-  only `database.py` needs to point at a different engine URL.)
+- **Concurrency:** SQLite is a file, so it is single-writer and — more importantly — one file per
+  machine. Two PMs each running their own copy are looking at two different databases, which is fine
+  for billing drafts and wrong for anything company-wide. Either run the app on **one host** and have
+  the others browse to `http://<that-host>:8770`, or point everyone at one Postgres database — see
+  **Shared database (Supabase)** below.
 - **Not accounting of record.** This produces T&M billing drafts and cost projections. Spectrum remains
   the system of record; the roadmap (see `Finance/SPECTRUM/Spectrum-MCP-Project-Brief.md`) is to push
   approved figures back to Spectrum (SOV import, pre-time cards, job cost projections).
